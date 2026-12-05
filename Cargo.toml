@@ -18,3 +18,9 @@ opt-level = "s"
 
 [profile.dev]
 opt-level = 1      # 組み込みでは opt-level=0 だと遅すぎ・大きすぎになりがち
+
+# nrf-softdevice は LE Secure Connections（LESC）対応を足したフォークに差し替えている。
+# 変更内容: https://github.com/Kume/nrf-softdevice/tree/claude/awesome-tesla-lc00px
+# 本家に取り込まれたら、この [patch] を消して fw-xiao-nrf/Cargo.toml の rev を上げる。
+[patch."https://github.com/embassy-rs/nrf-softdevice.git"]
+nrf-softdevice = { git = "https://github.com/Kume/nrf-softdevice.git", rev = "5c582f11b2d9b56a75c5c0d1da1017c9c657e77e" }

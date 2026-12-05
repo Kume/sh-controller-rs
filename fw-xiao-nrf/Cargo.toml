@@ -20,6 +20,7 @@ nrf-softdevice = { git = "https://github.com/embassy-rs/nrf-softdevice.git", rev
     "s140",
     "ble-peripheral",
     "ble-gatt-server",
+    "ble-sec-lesc",
     "critical-section-impl",
 ] }
 
