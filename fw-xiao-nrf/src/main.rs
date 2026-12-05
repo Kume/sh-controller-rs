@@ -43,12 +43,11 @@ async fn main(spawner: Spawner) {
     info!("boot");
 
     // ---- 電池電圧の測定 ----
-    // P0.14 (VBAT_ENABLE) は常に LOW にしておく（BAT パッドの分圧回路を有効にする）。
-    // HIGH にすると分圧回路の下側が浮いて P0.31 に 3.6V 近くかかり、端子の定格を超えるおそれがある。
-    // 乾電池の測定を別の端子に移した後も、P0.31 を守るため LOW のままにしておく。
+    // P0.14 (VBAT_ENABLE) は LOW にしておく。BAT パッドの分圧回路は使わないが、
+    // HIGH にすると BAT パッドに何かつながったとき P0.31 に定格を超える電圧がかかるおそれがあるため。
     let _vbat_enable = Output::new(p.P0_14, Level::Low, OutputDrive::Standard);
-    // 測定端子。乾電池 + 昇圧の構成にしたら、ここを p.P0_02（A0）などに変える
-    let adc = battery::new_adc(p.SAADC, p.P0_31, Irqs);
+    // 測定端子: A0 (P0.02 / AIN0)。昇圧前の乾電池の電圧を入れる（VDD = 3.3V まで）
+    let adc = battery::new_adc(p.SAADC, p.P0_02, Irqs);
     interrupt::SAADC.set_priority(Priority::P3);
     spawner.spawn(unwrap!(battery::measure_task(adc)));
 
