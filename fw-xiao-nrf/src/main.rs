@@ -29,6 +29,7 @@ mod ble;
 mod bond;
 mod config_mode;
 mod hid;
+mod imu;
 mod input;
 mod keyboard;
 mod led;
@@ -181,7 +182,15 @@ async fn main(spawner: Spawner) {
     // 入力
     let reader = input::InputReader::new(buttons, p.TWISPI0, p.P0_04, p.P0_05);
     interrupt::TWISPI0.set_priority(Priority::P3);
-    spawner.spawn(unwrap!(keyboard::input_task(reader, config)));
+    // ジャイロは設定で使っているときだけ動かす（Sense ではない XIAO では P1.08 を触らないため）
+    let imu = if config.needs_sensor_input() {
+        let imu = imu::Imu::new(p.TWISPI1, p.P0_07, p.P0_27, p.P1_08).await;
+        interrupt::TWISPI1.set_priority(Priority::P3);
+        imu
+    } else {
+        None
+    };
+    spawner.spawn(unwrap!(keyboard::input_task(reader, imu, config)));
 
     keyboard::run(sd, server, bonder).await;
 }

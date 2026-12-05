@@ -13,10 +13,11 @@ use nrf_softdevice::ble::advertisement_builder::{
 };
 use nrf_softdevice::ble::{gatt_server, peripheral, set_device_identities_list, set_whitelist};
 use shared::config::Config;
-use shared::controller::{Controller, KeyQueue};
+use shared::controller::{Controller, KeyQueue, MotionSample};
 
 use crate::bond::Bonder;
 use crate::hid::{KEYS, KeyboardServer};
+use crate::imu::Imu;
 use crate::input::InputReader;
 use crate::led::{self, LedState};
 
@@ -24,18 +25,22 @@ pub const DEVICE_NAME: &str = "SH-CON2";
 
 /// 入力を読む周期。C++ 版と同じく 60Hz（ジャイロの積分もこの周期が前提）
 const TICK: Duration = Duration::from_hz(60);
+const TICK_S: f32 = 1.0 / 60.0;
 
 /// ボタン・スティックを読み、キーに変換して送信待ちに積む
 #[embassy_executor::task]
-pub async fn input_task(mut reader: InputReader, config: &'static Config) -> ! {
+pub async fn input_task(mut reader: InputReader, mut imu: Option<Imu>, config: &'static Config) -> ! {
     let mut controller = Controller::new();
     let mut queue = KeyQueue::new();
     let mut ticker = Ticker::every(TICK);
     loop {
         ticker.next().await;
         let inputs = reader.read().await;
-        // TODO: XIAO nRF52840 Sense の IMU（ジャイロ）。今は回転入力なし
-        controller.tick(config, &inputs, &[], &mut queue);
+        let mut motion = None;
+        if let Some(imu) = imu.as_mut() {
+            motion = imu.read_gyro().await.map(|gyro| MotionSample { time_span_s: TICK_S, gyro });
+        }
+        controller.tick(config, &inputs, motion.as_slice(), &mut queue);
         while let Some(key) = queue.pop_front() {
             if KEYS.try_send(key).is_err() {
                 // 未接続のまま押され続けたなど。古いキーを溜め込むより捨てる

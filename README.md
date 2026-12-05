@@ -60,6 +60,7 @@ hid-device/
 │   ├── config_mode.rs   設定モード: 設定の受信（Long Write の組み立て）と保存
 │   ├── storage.rs       フラッシュのキー・値ストア（sequential-storage）
 │   ├── input.rs         ボタンとパッド基板の読み取り
+│   ├── imu.rs           Sense の IMU（LSM6DS3TR-C）のジャイロ読み取り
 │   ├── led.rs           RGB LED による状態表示
 │   └── memory.x         フラッシュ配置（出荷時のブートローダー + S140 構成のまま、設定保存領域つき）
 ├── web/
@@ -175,7 +176,7 @@ probe-rs download --chip nRF52840_xxAA --binary-format hex vendor/s140_nrf52_7.3
    - ✅ 設定データの解析・キー変換ロジック（`shared`、ホストでテスト済み）
    - ✅ 設定の保存と設定モード（sh-config から書き込み）
    - ✅ BLE HID キーボード、LESC ペアリング、ペアリング情報の保存
-   - XIAO nRF52840 Sense の IMU（ジャイロ）による回転入力（ジェスチャー・回転ボタン）
+   - ✅ XIAO nRF52840 Sense の IMU（ジャイロ）による回転入力（回転ボタン）。ジェスチャーは C++ 版でも未実装
 3. sh-config と合わせた機能追加
 4. Pico W（cyw43 + TrouBLE）対応。BLE 部分は別実装、`shared` のロジックとプロトコル定義を共有
 5. USB HID（XIAO RP2040 / Pico、sh-controller-xiao-rp2040 の移植）+ 設定用の Vendor レポート + WebHID
