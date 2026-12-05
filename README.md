@@ -49,11 +49,13 @@ cargo build --release
 
 ```sh
 cd ..   # リポジトリのルート
-python3 tools/elf2uf2.py target/thumbv7em-none-eabihf/release/fw-xiao-nrf fw-xiao-nrf.uf2 \
+python3 tools/elf2uf2.py target/thumbv7em-none-eabihf/release/fw-xiao-nrf fw-xiao-nrf-v0.0.1.uf2 \
     --hex vendor/s140_nrf52_7.3.0/s140_nrf52_7.3.0_softdevice.hex
 ```
 
-XIAO のリセットボタンを素早く 2 回押すと USB ドライブが現れるので、`fw-xiao-nrf.uf2` をコピーする。
+CI（GitHub Actions）でも push のたびに同じ UF2 が作られ、Actions の実行結果の Artifacts から取れる。
+
+XIAO のリセットボタンを素早く 2 回押すと USB ドライブが現れるので、`fw-xiao-nrf-v<バージョン>.uf2` をコピーする。
 コピーが終わると自動で再起動する。
 
 - `--hex` で S140 を同梱している。S140 が消えたボード（TrouBLE 版などを書いた後）にもこれ 1 回で書き戻せる
@@ -77,6 +79,14 @@ probe-rs download --chip nRF52840_xxAA --binary-format hex vendor/s140_nrf52_7.3
 
 ログ（`adc: Reading { raw: ..., millivolts: ... }`）が見えるので、開発中はこちらが快適。
 起動直後に SoftDevice の RAM 不足で止まった場合は、ログに出る推奨アドレスに `memory.x` の RAM ORIGIN を合わせる。
+
+## バージョン
+
+バージョンはルートの `Cargo.toml` の `[workspace.package] version` で一元管理する（0.0.1 から開始）。
+
+- CI が作る UF2 のファイル名に入る（`fw-xiao-nrf-v0.0.1.uf2`）
+- 起動時のログにも出る（`boot: fw-xiao-nrf v0.0.1`）
+- 上げるタイミング: 実機に配る UF2 の中身が変わるとき。同じ番号のまま push すると同じファイル名で作り直される
 
 ## 値の確認
 

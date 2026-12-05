@@ -24,11 +24,18 @@ jobs:
       - name: Build
         working-directory: fw-xiao-nrf
         run: cargo build --release
+      - name: Read version
+        id: version
+        run: |
+          v=$(cargo metadata --no-deps --format-version 1 \
+            | python3 -c 'import sys, json; print(next(p["version"] for p in json.load(sys.stdin)["packages"] if p["name"] == "fw-xiao-nrf"))')
+          echo "version=$v" >> "$GITHUB_OUTPUT"
       - name: Make UF2
         run: |
-          python3 tools/elf2uf2.py target/thumbv7em-none-eabihf/release/fw-xiao-nrf fw-xiao-nrf.uf2 \
+          python3 tools/elf2uf2.py target/thumbv7em-none-eabihf/release/fw-xiao-nrf \
+            fw-xiao-nrf-v${{ steps.version.outputs.version }}.uf2 \
             --hex vendor/s140_nrf52_7.3.0/s140_nrf52_7.3.0_softdevice.hex
       - uses: actions/upload-artifact@v4
         with:
-          name: fw-xiao-nrf-uf2
-          path: fw-xiao-nrf.uf2
+          name: fw-xiao-nrf-v${{ steps.version.outputs.version }}
+          path: fw-xiao-nrf-v${{ steps.version.outputs.version }}.uf2

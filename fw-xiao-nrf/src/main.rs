@@ -40,7 +40,7 @@ async fn main(spawner: Spawner) {
     let mut config = embassy_nrf::config::Config::default();
     config.time_interrupt_priority = Priority::P2;
     let p = embassy_nrf::init(config);
-    info!("boot");
+    info!("boot: fw-xiao-nrf v{}", env!("CARGO_PKG_VERSION"));
 
     // ---- 電池電圧の測定 ----
     // P0.14 (VBAT_ENABLE) は LOW にしておく。BAT パッドの分圧回路は使わないが、

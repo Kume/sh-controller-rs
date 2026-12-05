@@ -4,6 +4,12 @@ members = ["shared", "fw-xiao-nrf"]
 # ルートで `cargo test` したときはホストで動く shared だけを対象にする
 default-members = ["shared"]
 
+# ファームウェアのバージョン（全 crate 共通）。リリースのたびにここを上げる。
+# CI が作る UF2 のファイル名にもこの値が入る（例: fw-xiao-nrf-v0.0.1.uf2）
+[workspace.package]
+version = "0.0.1"
+edition = "2024"
+
 [profile.release]
 debug = 2          # デバッグ情報はフラッシュに書かれないので残しておく
 lto = "fat"
