@@ -4,3 +4,11 @@ version.workspace = true
 edition.workspace = true
 
 [dependencies]
+heapless = "0.9"
+# no_std で atan2 などの浮動小数点関数を使うため
+libm = "0.2"
+defmt = { version = "1.0", optional = true }
+
+[features]
+# ファームウェア側でログに出せるよう defmt::Format を実装する
+defmt = ["dep:defmt", "heapless/defmt"]
