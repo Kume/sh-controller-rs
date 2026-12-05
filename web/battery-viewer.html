@@ -1,0 +1,104 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>XIAO-HID Battery Viewer</title>
+<style>
+  :root { color-scheme: light dark; --accent: #2f6fde; }
+  body { font-family: system-ui, sans-serif; max-width: 34rem; margin: 2rem auto; padding: 0 1rem; line-height: 1.5; }
+  h1 { font-size: 1.25rem; margin-bottom: .25rem; }
+  .sub { color: GrayText; margin-top: 0; font-size: .9rem; }
+  button { font: inherit; padding: .5rem 1.1rem; border-radius: .5rem; border: 1px solid var(--accent);
+           background: var(--accent); color: white; cursor: pointer; }
+  button.secondary { background: transparent; color: var(--accent); }
+  button:disabled { opacity: .5; cursor: default; }
+  .grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: .75rem; margin: 1.5rem 0; }
+  .card { border: 1px solid color-mix(in srgb, CanvasText 15%, transparent); border-radius: .75rem; padding: .9rem; }
+  .label { font-size: .8rem; color: GrayText; }
+  .value { font-size: 1.6rem; font-variant-numeric: tabular-nums; }
+  #log { font: .8rem ui-monospace, monospace; white-space: pre-wrap; max-height: 12rem; overflow: auto;
+         background: color-mix(in srgb, CanvasText 5%, transparent); padding: .6rem; border-radius: .5rem; }
+</style>
+</head>
+<body>
+<h1>XIAO-HID Battery Viewer</h1>
+<p class="sub">Chrome / Edge（Web Bluetooth 対応ブラウザ）で開いてください。</p>
+
+<button id="connect">接続</button>
+<button id="disconnect" class="secondary" disabled>切断</button>
+
+<div class="grid">
+  <div class="card"><div class="label">電圧</div><div class="value" id="mv">–</div></div>
+  <div class="card"><div class="label">残量（目安）</div><div class="value" id="pct">–</div></div>
+  <div class="card"><div class="label">充電</div><div class="value" id="chg">–</div></div>
+</div>
+
+<div id="log"></div>
+
+<script>
+// shared/src/uuid.rs と同じ値（Rust 側のテストで一致を確認している）
+const DEVICE_STATUS_SERVICE = "bf1d0100-2636-4e4e-a2e0-59738c3c70f4";
+const BATTERY_VOLTAGE_CHAR  = "bf1d0101-2636-4e4e-a2e0-59738c3c70f4";
+const CHARGING_CHAR         = "bf1d0102-2636-4e4e-a2e0-59738c3c70f4";
+
+const $ = (id) => document.getElementById(id);
+let device = null;
+
+function log(msg) {
+  const t = new Date().toLocaleTimeString();
+  $("log").textContent = `${t}  ${msg}\n` + $("log").textContent;
+}
+
+// 値の受け取り: read の結果と notify の両方をここに通す
+async function watch(service, uuid, render) {
+  const ch = await service.getCharacteristic(uuid);
+  ch.addEventListener("characteristicvaluechanged", (e) => render(e.target.value));
+  render(await ch.readValue());
+  await ch.startNotifications();
+}
+
+async function connect() {
+  if (!navigator.bluetooth) {
+    log("このブラウザは Web Bluetooth に対応していません");
+    return;
+  }
+  try {
+    device = await navigator.bluetooth.requestDevice({
+      filters: [{ namePrefix: "XIAO-HID" }],
+      optionalServices: ["battery_service", DEVICE_STATUS_SERVICE],
+    });
+    device.addEventListener("gattserverdisconnected", onDisconnected);
+    log(`接続中: ${device.name}`);
+    const gatt = await device.gatt.connect();
+
+    const battery = await gatt.getPrimaryService("battery_service");
+    await watch(battery, "battery_level", (v) => { $("pct").textContent = `${v.getUint8(0)} %`; });
+
+    const status = await gatt.getPrimaryService(DEVICE_STATUS_SERVICE);
+    await watch(status, BATTERY_VOLTAGE_CHAR, (v) => {
+      const mv = v.getUint16(0, /* littleEndian */ true);
+      $("mv").textContent = `${(mv / 1000).toFixed(3)} V`;
+      log(`voltage ${mv} mV`);
+    });
+    await watch(status, CHARGING_CHAR, (v) => { $("chg").textContent = v.getUint8(0) ? "充電中" : "—"; });
+
+    $("connect").disabled = true;
+    $("disconnect").disabled = false;
+    log("接続しました（5 秒ごとに更新されます）");
+  } catch (e) {
+    log(`エラー: ${e.message}`);
+  }
+}
+
+function onDisconnected() {
+  log("切断されました");
+  $("connect").disabled = false;
+  $("disconnect").disabled = true;
+}
+
+$("connect").addEventListener("click", connect);
+$("disconnect").addEventListener("click", () => device?.gatt?.disconnect());
+</script>
+</body>
+</html>

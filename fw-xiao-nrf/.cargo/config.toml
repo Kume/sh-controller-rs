@@ -1,0 +1,10 @@
+[target.'cfg(all(target_arch = "arm", target_os = "none"))']
+# SWD デバッガ（J-Link / Raspberry Pi Debug Probe など）をつないでいるとき:
+#   cargo run --release  で書き込み + defmt ログ表示
+runner = "probe-rs run --chip nRF52840_xxAA"
+
+[build]
+target = "thumbv7em-none-eabihf" # Cortex-M4F（FPU あり）
+
+[env]
+DEFMT_LOG = "info"

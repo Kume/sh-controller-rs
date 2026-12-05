@@ -1,0 +1,31 @@
+[package]
+name = "fw-xiao-nrf"
+version = "0.1.0"
+edition = "2024"
+
+[dependencies]
+shared = { path = "../shared" }
+
+embassy-executor = { version = "0.10", features = ["platform-cortex-m", "executor-thread", "defmt"] }
+embassy-time = { version = "0.5", features = ["defmt", "defmt-timestamp-uptime"] }
+embassy-nrf = { version = "0.11", features = ["nrf52840", "defmt", "time-driver-rtc1", "rt"] }
+embassy-futures = "0.1"
+embassy-sync = { version = "0.8", features = ["defmt"] }
+
+# BLE: Nordic の SoftDevice S140 v7.3.0（Bluetooth 認証済みのスタック）を Rust から使うラッパー。
+# crates.io の 0.1.0 は古いので、動作確認済みのコミットに固定している。
+nrf-softdevice = { git = "https://github.com/embassy-rs/nrf-softdevice.git", rev = "b0ac850c0a5a05b8a5aef4f752b48115755b8542", features = [
+    "defmt",
+    "nrf52840",
+    "s140",
+    "ble-peripheral",
+    "ble-gatt-server",
+    "critical-section-impl",
+] }
+
+defmt = "1.0"
+defmt-rtt = "1.0"
+panic-probe = { version = "1.0", features = ["print-defmt"] }
+cortex-m = "0.7"
+cortex-m-rt = "0.7"
+static_cell = "2"
