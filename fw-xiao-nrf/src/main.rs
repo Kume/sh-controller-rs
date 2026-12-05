@@ -1,7 +1,15 @@
-//! XIAO nRF52840: 電池電圧を測って BLE で公開する（ステップ 1、SoftDevice S140 版）
+//! XIAO nRF52840 版 SH-CONTROLLER（BLE キーボード、SoftDevice S140 版）
 //!
-//! - 独自の Device Status サービス … 測定端子の ADC 生値と電圧 [mV]。Web アプリ用
-//!   （電池の種類に応じた残量 % の換算と標準 Battery Service は、電源構成が決まってから足す）
+//! sh-controller-xiao（Arduino / Bluefruit 版）の移植。設定データの形式・BLE の UUID は同じなので、
+//! 今の sh-config からそのまま設定を書き込める。
+//!
+//! 起動時のボタンで動作モードが決まる:
+//!
+//! | 起動時に押すボタン | モード |
+//! |---|---|
+//! | D6 または D7（ボタン 0 / 1） | 設定モード: "SH-CONF" として広告し、sh-config から設定を受け取る |
+//! | D8（ボタン 2） | ペアリングモード: 覚えている相手を忘れて、通常モードで起動 |
+//! | なし | 通常モード: "SH-CON2" という BLE キーボードとして動く |
 //!
 //! BLE スタックは Nordic の SoftDevice S140 v7.3.0（Bluetooth SIG 認証済み、QDID 138767）。
 //! S140 はアプリとは別のバイナリとしてフラッシュの 0x1000–0x27000 に置かれ、
@@ -9,23 +17,51 @@
 //!
 //! 構成:
 //!   main ─┬─ softdevice_task … SoftDevice からのイベントを処理する。常に回しておく
-//!         ├─ measure_task    … 5 秒ごとに ADC で測定し、Watch に最新値を流す
+//!         ├─ measure_task    … 5 秒ごとに ADC で電池電圧を測定する
 //!         ├─ led_task        … 状態に応じて RGB LED を点滅させる
-//!         └─ ble::run        … アドバタイズ → 接続 → 値の変化を notify
+//!         ├─ (通常) input_task / persist_task / keyboard::run
+//!         └─ (設定) save_task / config_mode::run
 #![no_std]
 #![no_main]
 
 mod battery;
 mod ble;
+mod bond;
+mod config_mode;
+mod hid;
+mod input;
+mod keyboard;
 mod led;
+mod storage;
 
 use defmt::{info, unwrap};
 use embassy_executor::Spawner;
 use embassy_nrf::gpio::{Level, Output, OutputDrive};
 use embassy_nrf::interrupt::{self, InterruptExt, Priority};
 use embassy_nrf::{bind_interrupts, saadc};
+use defmt::warn;
+use embassy_sync::mutex::Mutex;
 use nrf_softdevice::Softdevice;
+use shared::config::{Config, KeypadId, MAX_CONFIG_SIZE};
+use static_cell::StaticCell;
 use defmt_rtt as _;
+
+use storage::{Key, SharedStorage, Storage};
+
+/// この基板で受け付ける設定のキーパッド ID（sh-config の keypads.ts と同じ）
+pub const VALID_KEYPADS: &[KeypadId] = &[
+    KeypadId::ShControllerNrf52XiaoR,
+    KeypadId::ShControllerNrf52XiaoL,
+    KeypadId::ShControllerNrf52XiaoSenseR,
+    KeypadId::ShControllerNrf52XiaoSenseL,
+];
+
+#[derive(Clone, Copy, PartialEq, Eq, defmt::Format)]
+enum Mode {
+    Keyboard,
+    Pairing,
+    Config,
+}
 
 bind_interrupts!(struct Irqs {
     SAADC => saadc::InterruptHandler;
@@ -69,13 +105,89 @@ async fn main(spawner: Spawner) {
     interrupt::SAADC.set_priority(Priority::P3);
     spawner.spawn(unwrap!(battery::measure_task(adc)));
 
+    // ---- 起動モード ----
+    let buttons = input::DirectButtons::new(p.P1_11, p.P1_12, p.P1_13);
+    // プルアップが効くまで少し待ってから読む
+    embassy_time::Timer::after_millis(10).await;
+    let mode = if buttons.is_pressed(0) || buttons.is_pressed(1) {
+        Mode::Config
+    } else if buttons.is_pressed(2) {
+        Mode::Pairing
+    } else {
+        Mode::Keyboard
+    };
+    info!("mode: {}", mode);
+
     // ---- BLE（SoftDevice S140）----
     let sd = Softdevice::enable(&ble::softdevice_config());
-    let server = ble::new_server(sd);
-    spawner.spawn(unwrap!(softdevice_task(sd)));
-
-    // BLE アドレスは SoftDevice がチップ固有の ID（FICR）から作る固定値をそのまま使う
     info!("address = {:?}", nrf_softdevice::ble::get_address(sd));
 
-    ble::run(sd, &server).await;
+    if mode == Mode::Config {
+        ble::set_device_name(sd, "SH-CONF");
+        static SERVER: StaticCell<config_mode::ConfigServer> = StaticCell::new();
+        let server = SERVER.init(unwrap!(config_mode::ConfigServer::new(sd)));
+        spawner.spawn(unwrap!(softdevice_task(sd)));
+
+        let storage = init_storage(sd);
+        let mut buf = [0u8; MAX_CONFIG_SIZE];
+        if let Some(len) = storage.lock().await.load(Key::Config, &mut buf).await {
+            server.set_current(sd, &buf[..len]);
+        }
+        spawner.spawn(unwrap!(config_mode::save_task(storage)));
+        config_mode::run(sd, server).await;
+    }
+
+    ble::set_device_name(sd, keyboard::DEVICE_NAME);
+    static SERVER: StaticCell<hid::KeyboardServer> = StaticCell::new();
+    let server = SERVER.init(unwrap!(hid::KeyboardServer::new(sd)));
+    spawner.spawn(unwrap!(softdevice_task(sd)));
+
+    let storage = init_storage(sd);
+
+    // 設定（なければ既定値: ボタン 0〜2 = a / b / c）
+    static CONFIG: StaticCell<Config> = StaticCell::new();
+    let config = {
+        let mut buf = [0u8; MAX_CONFIG_SIZE];
+        let loaded = storage.lock().await.load(Key::Config, &mut buf).await;
+        let parsed = loaded.map(|len| Config::parse(&buf[..len], VALID_KEYPADS));
+        match parsed {
+            Some(Ok(config)) => config,
+            Some(Err(e)) => {
+                warn!("saved config is invalid ({}), using default", e);
+                Config::default_for(KeypadId::ShControllerNrf52XiaoL)
+            }
+            None => {
+                info!("no saved config, using default");
+                Config::default_for(KeypadId::ShControllerNrf52XiaoL)
+            }
+        }
+    };
+    let config = CONFIG.init(config);
+    info!("config: {}", config);
+
+    // ペアリング情報
+    static BONDER: StaticCell<bond::Bonder> = StaticCell::new();
+    let bonder = {
+        let mut buf = [0u8; bond::SERIALIZED_MAX];
+        let len = storage.lock().await.load(Key::Bond, &mut buf).await;
+        BONDER.init(bond::Bonder::new(len.map(|len| &buf[..len])))
+    };
+    spawner.spawn(unwrap!(bond::persist_task(bonder, storage)));
+    if mode == Mode::Pairing {
+        info!("pairing mode: forget bonded peer");
+        bonder.forget();
+    }
+
+    // 入力
+    let reader = input::InputReader::new(buttons, p.TWISPI0, p.P0_04, p.P0_05);
+    interrupt::TWISPI0.set_priority(Priority::P3);
+    spawner.spawn(unwrap!(keyboard::input_task(reader, config)));
+
+    keyboard::run(sd, server, bonder).await;
+}
+
+/// フラッシュのキー・値ストアを用意する（SoftDevice が動き始めてから呼ぶこと）
+fn init_storage(sd: &'static Softdevice) -> &'static SharedStorage {
+    static STORAGE: StaticCell<SharedStorage> = StaticCell::new();
+    STORAGE.init(Mutex::new(Storage::new(sd)))
 }
