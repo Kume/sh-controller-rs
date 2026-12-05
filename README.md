@@ -2,7 +2,7 @@
 
 BLE / USB の両対応を目指す HID デバイスのファームウェア（Rust + Embassy）。
 
-現在の状態: **ステップ 1**（XIAO nRF52840 のバッテリー電圧を BLE で公開）
+現在の状態: **ステップ 1**（XIAO nRF52840 で測った電池電圧の生の値を BLE で公開）
 
 BLE スタックはボードごとに別実装にする方針:
 
@@ -16,11 +16,11 @@ BLE スタックはボードごとに別実装にする方針:
 ```
 hid-device/
 ├── shared/            ボード非依存のロジック（no_std、ホストで cargo test 可）
-│   ├── battery.rs       分圧の逆算、LiPo 電圧→残量%
+│   ├── adc.rs           ADC 生値 → 電圧 [mV] の変換
 │   └── uuid.rs          独自 GATT サービスの UUID（Web アプリと共通）
 ├── fw-xiao-nrf/       XIAO nRF52840 用ファームウェア
 │   ├── main.rs          初期化、SoftDevice の起動
-│   ├── battery.rs       SAADC による電圧測定（XIAO 固有）
+│   ├── battery.rs       SAADC による電池電圧の測定（XIAO 固有）
 │   ├── ble.rs           GATT 定義とアドバタイズ（nrf-softdevice）
 │   └── memory.x         フラッシュ配置（出荷時のブートローダー + S140 構成のまま、設定保存領域つき）
 ├── web/
@@ -75,7 +75,7 @@ probe-rs はアプリの領域（0x27000〜）だけを書き換える。S140 �
 probe-rs download --chip nRF52840_xxAA --binary-format hex vendor/s140_nrf52_7.3.0/s140_nrf52_7.3.0_softdevice.hex
 ```
 
-ログ（`battery: raw=... BatteryState { millivolts: ..., ... }`）が見えるので、開発中はこちらが快適。
+ログ（`adc: Reading { raw: ..., millivolts: ... }`）が見えるので、開発中はこちらが快適。
 起動直後に SoftDevice の RAM 不足で止まった場合は、ログに出る推奨アドレスに `memory.x` の RAM ORIGIN を合わせる。
 
 ## 値の確認
@@ -86,20 +86,24 @@ probe-rs download --chip nRF52840_xxAA --binary-format hex vendor/s140_nrf52_7.3
 
 | サービス | キャラクタリスティック | 形式 |
 |---|---|---|
-| Battery (0x180F) | Battery Level (0x2A19) | u8 [%] |
-| Device Status `bf1d0100-…` | Voltage `bf1d0101-…` | u16 LE [mV] |
-| 〃 | Charging `bf1d0102-…` | u8（1 = 充電中） |
+| Device Status `bf1d0100-…` | ADC 電圧 `bf1d0101-…` | u16 LE [mV]（測定端子の電圧） |
+| 〃 | ADC 生値 `bf1d0102-…` | i16 LE（12bit、フルスケール 3.6V） |
 
 ## ハードウェアメモ（XIAO nRF52840）
 
-- バッテリー電圧: VBAT ─ 1MΩ ─ **P0.31 (AIN7)** ─ 510kΩ ─ **P0.14**
+電源は **乾電池 + 昇圧** の想定。電池の種類に応じた換算（残量 %）は電源構成が決まってから入れる。
+
+- 現在の測定端子: **P0.31 (AIN7)**。裏面の BAT パッドの分圧回路（VBAT ─ 1MΩ ─ P0.31 ─ 510kΩ ─ P0.14）につながっている。
+  BAT パッドに何もつないでいなければ意味のある値にはならない（BLE で値が届くことの確認用）
+- 乾電池の電圧を測るときは、**昇圧前**の電池電圧を A0〜A5 のどれかに入れ、`main.rs` の測定端子を変える。
+  端子に入れてよいのは VDD（3.3V）まで。乾電池 2 本（最大約 3.2V）なら直結、3 本以上なら分圧が必要
+- **乾電池を BAT パッドにつながないこと**。BAT パッドは LiPo 用の充電 IC につながっていて、USB 給電中に充電しようとする
 - P0.14 は **常に LOW**。HIGH にすると P0.31 に約 3.6V かかり、端子の定格を超えるおそれがある
-- 充電状態: **P0.17**（充電中 LOW、赤 LED と同じ線）
-- 残量% は `shared/src/battery.rs` の折れ線テーブルによる目安。実機の放電カーブに合わせて調整する
 
 ## ロードマップ
 
-1. ✅ XIAO nRF52840: バッテリー電圧を BLE で公開
+1. ✅ XIAO nRF52840: 電池電圧（ADC 生値）を BLE で公開
+   - 電源構成が決まったら、乾電池用の残量換算と標準 Battery Service を追加
 2. 設定の保存（`sequential-storage` で memory.x の `__config_storage_*` 領域に書く。
    nRF では SoftDevice 経由で書く `nrf_softdevice::Flash` を使う）
 3. BLE の Config サービス（Write で設定を受け取る）+ Web アプリ

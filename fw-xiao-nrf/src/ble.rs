@@ -5,43 +5,35 @@ use core::mem;
 use defmt::{info, unwrap, warn};
 use embassy_futures::select::select;
 use nrf_softdevice::ble::advertisement_builder::{
-    Flag, LegacyAdvertisementBuilder, LegacyAdvertisementPayload, ServiceList, ServiceUuid16,
+    Flag, LegacyAdvertisementBuilder, LegacyAdvertisementPayload, ServiceList,
 };
 use nrf_softdevice::ble::{Connection, gatt_server, peripheral};
 use nrf_softdevice::{Softdevice, raw};
 use shared::uuid::{self, str_eq};
 
-use crate::battery::{BATTERY, BatteryState};
+use crate::battery::{READING, Reading};
 
 const DEVICE_NAME: &str = "XIAO-HID";
 
 // GATT マクロには文字列リテラルしか書けないので UUID を直書きしている。
 // shared の定義（Web アプリと共通）とずれたらここでコンパイルエラーになる。
 const _: () = assert!(str_eq("bf1d0100-2636-4e4e-a2e0-59738c3c70f4", uuid::DEVICE_STATUS_SERVICE_STR));
-const _: () = assert!(str_eq("bf1d0101-2636-4e4e-a2e0-59738c3c70f4", uuid::BATTERY_VOLTAGE_CHAR_STR));
-const _: () = assert!(str_eq("bf1d0102-2636-4e4e-a2e0-59738c3c70f4", uuid::CHARGING_CHAR_STR));
+const _: () = assert!(str_eq("bf1d0101-2636-4e4e-a2e0-59738c3c70f4", uuid::ADC_MILLIVOLTS_CHAR_STR));
+const _: () = assert!(str_eq("bf1d0102-2636-4e4e-a2e0-59738c3c70f4", uuid::ADC_RAW_CHAR_STR));
 
-/// 標準の Battery Service。OS の Bluetooth 設定画面などはこれを見る
-#[nrf_softdevice::gatt_service(uuid = "180f")]
-pub struct BatteryService {
-    #[characteristic(uuid = "2a19", read, notify)]
-    level: u8,
-}
-
-/// 独自サービス。Web アプリ（Web Bluetooth）から詳しい値を見るためのもの
+/// 独自サービス。Web アプリ（Web Bluetooth）から測定値を見るためのもの
 #[nrf_softdevice::gatt_service(uuid = "bf1d0100-2636-4e4e-a2e0-59738c3c70f4")]
 pub struct DeviceStatusService {
-    /// バッテリー電圧 [mV]（u16 リトルエンディアン）
+    /// 測定端子の電圧 [mV]（u16 リトルエンディアン）
     #[characteristic(uuid = "bf1d0101-2636-4e4e-a2e0-59738c3c70f4", read, notify)]
-    voltage_mv: u16,
-    /// 充電中なら 1
+    adc_mv: u16,
+    /// 測定端子の ADC 生値（i16 リトルエンディアン、12bit）
     #[characteristic(uuid = "bf1d0102-2636-4e4e-a2e0-59738c3c70f4", read, notify)]
-    charging: u8,
+    adc_raw: i16,
 }
 
 #[nrf_softdevice::gatt_server]
 pub struct Server {
-    battery: BatteryService,
     status: DeviceStatusService,
 }
 
@@ -79,16 +71,15 @@ pub fn softdevice_config() -> nrf_softdevice::Config {
     }
 }
 
-// アドバタイズパケットは 31 バイトまで。128bit UUID は名前と一緒に入らないのでスキャン応答に入れる
+// アドバタイズパケットは 31 バイトまで。
+// フラグ 3 + 128bit UUID 18 + 名前 "XIAO-HID" 10 = 31 バイトでちょうど収まる
 static ADV_DATA: LegacyAdvertisementPayload = LegacyAdvertisementBuilder::new()
     .flags(&[Flag::GeneralDiscovery, Flag::LE_Only])
-    .services_16(ServiceList::Incomplete, &[ServiceUuid16::BATTERY])
+    .services_128(ServiceList::Incomplete, &[uuid::to_le(uuid::DEVICE_STATUS_SERVICE)])
     .full_name(DEVICE_NAME)
     .build();
 
-static SCAN_DATA: LegacyAdvertisementPayload = LegacyAdvertisementBuilder::new()
-    .services_128(ServiceList::Incomplete, &[uuid::to_le(uuid::DEVICE_STATUS_SERVICE)])
-    .build();
+static SCAN_DATA: [u8; 0] = [];
 
 pub async fn run(sd: &'static Softdevice, server: &Server) -> ! {
     loop {
@@ -102,45 +93,40 @@ pub async fn run(sd: &'static Softdevice, server: &Server) -> ! {
 
         // 接続中だけ動かすタスク。どちらかが終わったら（=切断）アドバタイズに戻る
         let gatt = gatt_server::run(&conn, server, |e| match e {
-            ServerEvent::Battery(BatteryServiceEvent::LevelCccdWrite { notifications }) => {
-                info!("[gatt] battery level notify: {}", notifications)
+            ServerEvent::Status(DeviceStatusServiceEvent::AdcMvCccdWrite { notifications }) => {
+                info!("[gatt] adc_mv notify: {}", notifications)
             }
-            ServerEvent::Status(DeviceStatusServiceEvent::VoltageMvCccdWrite { notifications }) => {
-                info!("[gatt] voltage notify: {}", notifications)
-            }
-            ServerEvent::Status(DeviceStatusServiceEvent::ChargingCccdWrite { notifications }) => {
-                info!("[gatt] charging notify: {}", notifications)
+            ServerEvent::Status(DeviceStatusServiceEvent::AdcRawCccdWrite { notifications }) => {
+                info!("[gatt] adc_raw notify: {}", notifications)
             }
         });
-        select(gatt, notify_battery(server, &conn)).await;
+        select(gatt, notify_readings(server, &conn)).await;
         info!("[gatt] disconnected");
     }
 }
 
 /// 測定値が更新されるたびに値を書き換え、購読されていれば notify する
-async fn notify_battery(server: &Server, conn: &Connection) {
-    let Some(mut rx) = BATTERY.receiver() else {
-        warn!("no free battery receiver");
+async fn notify_readings(server: &Server, conn: &Connection) {
+    let Some(mut rx) = READING.receiver() else {
+        warn!("no free reading receiver");
         return;
     };
 
     // 接続直後に読まれても正しい値が返るよう、最新値があれば先に入れておく
-    if let Some(state) = rx.try_get() {
-        store(server, &state);
+    if let Some(reading) = rx.try_get() {
+        store(server, &reading);
     }
 
     loop {
-        let state = rx.changed().await;
-        store(server, &state);
+        let reading = rx.changed().await;
+        store(server, &reading);
         // 購読されていない場合はエラーが返るが、値自体は store 済みなので無視してよい
-        let _ = server.battery.level_notify(conn, &state.percent);
-        let _ = server.status.voltage_mv_notify(conn, &state.millivolts);
-        let _ = server.status.charging_notify(conn, &(state.charging as u8));
+        let _ = server.status.adc_mv_notify(conn, &reading.millivolts);
+        let _ = server.status.adc_raw_notify(conn, &reading.raw);
     }
 }
 
-fn store(server: &Server, state: &BatteryState) {
-    let _ = server.battery.level_set(&state.percent);
-    let _ = server.status.voltage_mv_set(&state.millivolts);
-    let _ = server.status.charging_set(&(state.charging as u8));
+fn store(server: &Server, reading: &Reading) {
+    let _ = server.status.adc_mv_set(&reading.millivolts);
+    let _ = server.status.adc_raw_set(&reading.raw);
 }

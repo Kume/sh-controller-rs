@@ -1,7 +1,7 @@
-//! XIAO nRF52840: バッテリー電圧を測って BLE で公開する（ステップ 1、SoftDevice S140 版）
+//! XIAO nRF52840: 電池電圧を測って BLE で公開する（ステップ 1、SoftDevice S140 版）
 //!
-//! - 標準の Battery Service (0x180F) … 残量 [%]。OS やスマホアプリがそのまま読める
-//! - 独自の Device Status サービス   … 電圧 [mV] と充電中フラグ。Web アプリ用
+//! - 独自の Device Status サービス … 測定端子の ADC 生値と電圧 [mV]。Web アプリ用
+//!   （電池の種類に応じた残量 % の換算と標準 Battery Service は、電源構成が決まってから足す）
 //!
 //! BLE スタックは Nordic の SoftDevice S140 v7.3.0（Bluetooth SIG 認証済み、QDID 138767）。
 //! S140 はアプリとは別のバイナリとしてフラッシュの 0x1000–0x27000 に置かれ、
@@ -9,7 +9,7 @@
 //!
 //! 構成:
 //!   main ─┬─ softdevice_task … SoftDevice からのイベントを処理する。常に回しておく
-//!         ├─ battery_task    … 5 秒ごとに ADC で測定し、Watch に最新値を流す
+//!         ├─ measure_task    … 5 秒ごとに ADC で測定し、Watch に最新値を流す
 //!         └─ ble::run        … アドバタイズ → 接続 → 値の変化を notify
 #![no_std]
 #![no_main]
@@ -19,7 +19,7 @@ mod ble;
 
 use defmt::{info, unwrap};
 use embassy_executor::Spawner;
-use embassy_nrf::gpio::{Input, Level, Output, OutputDrive, Pull};
+use embassy_nrf::gpio::{Level, Output, OutputDrive};
 use embassy_nrf::interrupt::{self, InterruptExt, Priority};
 use embassy_nrf::{bind_interrupts, saadc};
 use nrf_softdevice::Softdevice;
@@ -42,17 +42,15 @@ async fn main(spawner: Spawner) {
     let p = embassy_nrf::init(config);
     info!("boot");
 
-    // ---- バッテリー測定 ----
-    // P0.14 (VBAT_ENABLE) は常に LOW にしておく。
+    // ---- 電池電圧の測定 ----
+    // P0.14 (VBAT_ENABLE) は常に LOW にしておく（BAT パッドの分圧回路を有効にする）。
     // HIGH にすると分圧回路の下側が浮いて P0.31 に 3.6V 近くかかり、端子の定格を超えるおそれがある。
-    // （LOW のままだと分圧抵抗に約 3µA 流れ続けるが、安全側を優先）
-    let vbat_enable = Output::new(p.P0_14, Level::Low, OutputDrive::Standard);
-    // 充電 IC の状態出力（赤 LED と同じ線）。充電中は LOW
-    let charging = Input::new(p.P0_17, Pull::Up);
-
+    // 乾電池の測定を別の端子に移した後も、P0.31 を守るため LOW のままにしておく。
+    let _vbat_enable = Output::new(p.P0_14, Level::Low, OutputDrive::Standard);
+    // 測定端子。乾電池 + 昇圧の構成にしたら、ここを p.P0_02（A0）などに変える
     let adc = battery::new_adc(p.SAADC, p.P0_31, Irqs);
     interrupt::SAADC.set_priority(Priority::P3);
-    spawner.spawn(unwrap!(battery::battery_task(adc, vbat_enable, charging)));
+    spawner.spawn(unwrap!(battery::measure_task(adc)));
 
     // ---- BLE（SoftDevice S140）----
     let sd = Softdevice::enable(&ble::softdevice_config());

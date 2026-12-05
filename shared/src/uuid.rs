@@ -5,10 +5,10 @@
 //!
 //! | XXXX   | 用途                         |
 //! |--------|------------------------------|
-//! | 0x0100 | Device Status サービス        |
-//! | 0x0101 | ├ バッテリー電圧 [mV] (u16 LE) |
-//! | 0x0102 | └ 充電中フラグ (u8: 0/1)       |
-//! | 0x0200 | Config サービス（予定）         |
+//! | 0x0100 | Device Status サービス              |
+//! | 0x0101 | ├ 電池測定端子の電圧 [mV] (u16 LE)   |
+//! | 0x0102 | └ 電池測定端子の ADC 生値 (i16 LE)   |
+//! | 0x0200 | Config サービス（予定）               |
 
 /// 128bit UUID を Bluetooth の表記順（ビッグエンディアン）で作る。
 const fn make(short: u16) -> [u8; 16] {
@@ -19,14 +19,14 @@ const fn make(short: u16) -> [u8; 16] {
 }
 
 pub const DEVICE_STATUS_SERVICE: [u8; 16] = make(0x0100);
-pub const BATTERY_VOLTAGE_CHAR: [u8; 16] = make(0x0101);
-pub const CHARGING_CHAR: [u8; 16] = make(0x0102);
+pub const ADC_MILLIVOLTS_CHAR: [u8; 16] = make(0x0101);
+pub const ADC_RAW_CHAR: [u8; 16] = make(0x0102);
 
 // 文字列表記。マクロに文字列リテラルしか書けない BLE スタック（nrf-softdevice）や
 // Web アプリとの照合用。上のバイト列と一致することはテストで確認している。
 pub const DEVICE_STATUS_SERVICE_STR: &str = "bf1d0100-2636-4e4e-a2e0-59738c3c70f4";
-pub const BATTERY_VOLTAGE_CHAR_STR: &str = "bf1d0101-2636-4e4e-a2e0-59738c3c70f4";
-pub const CHARGING_CHAR_STR: &str = "bf1d0102-2636-4e4e-a2e0-59738c3c70f4";
+pub const ADC_MILLIVOLTS_CHAR_STR: &str = "bf1d0101-2636-4e4e-a2e0-59738c3c70f4";
+pub const ADC_RAW_CHAR_STR: &str = "bf1d0102-2636-4e4e-a2e0-59738c3c70f4";
 
 /// const 文脈で使える文字列比較。ファームウェア側で
 /// `const _: () = assert!(str_eq("...", DEVICE_STATUS_SERVICE_STR));` のように使い、
@@ -71,13 +71,13 @@ mod tests {
     fn uuid_strings_match_web_app() {
         // web/battery-viewer.html に書いている文字列と一致していること
         assert_eq!(fmt(DEVICE_STATUS_SERVICE), "bf1d0100-2636-4e4e-a2e0-59738c3c70f4");
-        assert_eq!(fmt(BATTERY_VOLTAGE_CHAR), "bf1d0101-2636-4e4e-a2e0-59738c3c70f4");
-        assert_eq!(fmt(CHARGING_CHAR), "bf1d0102-2636-4e4e-a2e0-59738c3c70f4");
+        assert_eq!(fmt(ADC_MILLIVOLTS_CHAR), "bf1d0101-2636-4e4e-a2e0-59738c3c70f4");
+        assert_eq!(fmt(ADC_RAW_CHAR), "bf1d0102-2636-4e4e-a2e0-59738c3c70f4");
         assert_eq!(fmt(DEVICE_STATUS_SERVICE), DEVICE_STATUS_SERVICE_STR);
-        assert_eq!(fmt(BATTERY_VOLTAGE_CHAR), BATTERY_VOLTAGE_CHAR_STR);
-        assert_eq!(fmt(CHARGING_CHAR), CHARGING_CHAR_STR);
-        assert!(str_eq(CHARGING_CHAR_STR, "bf1d0102-2636-4e4e-a2e0-59738c3c70f4"));
-        assert!(!str_eq(CHARGING_CHAR_STR, BATTERY_VOLTAGE_CHAR_STR));
+        assert_eq!(fmt(ADC_MILLIVOLTS_CHAR), ADC_MILLIVOLTS_CHAR_STR);
+        assert_eq!(fmt(ADC_RAW_CHAR), ADC_RAW_CHAR_STR);
+        assert!(str_eq(ADC_RAW_CHAR_STR, "bf1d0102-2636-4e4e-a2e0-59738c3c70f4"));
+        assert!(!str_eq(ADC_RAW_CHAR_STR, ADC_MILLIVOLTS_CHAR_STR));
     }
 
     #[test]

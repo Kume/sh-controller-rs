@@ -6,5 +6,5 @@
 //! 今後ここに「設定データの構造とシリアライズ」「設定コマンドのプロトコル」などを足していく。
 #![cfg_attr(not(test), no_std)]
 
-pub mod battery;
+pub mod adc;
 pub mod uuid;
