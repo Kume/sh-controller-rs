@@ -28,6 +28,8 @@
 <button id="connect">接続</button>
 <button id="disconnect" class="secondary" disabled>切断</button>
 
+<p class="sub" id="fw">ファームウェア: –</p>
+
 <div class="grid">
   <div class="card"><div class="label">端子電圧</div><div class="value" id="mv">–</div></div>
   <div class="card"><div class="label">ADC 生値（12bit）</div><div class="value" id="raw">–</div></div>
@@ -65,11 +67,21 @@ async function connect() {
   try {
     device = await navigator.bluetooth.requestDevice({
       filters: [{ namePrefix: "XIAO-HID" }],
-      optionalServices: [DEVICE_STATUS_SERVICE],
+      optionalServices: ["device_information", DEVICE_STATUS_SERVICE],
     });
     device.addEventListener("gattserverdisconnected", onDisconnected);
     log(`接続中: ${device.name}`);
     const gatt = await device.gatt.connect();
+
+    try {
+      const dis = await gatt.getPrimaryService("device_information");
+      const ch = await dis.getCharacteristic("firmware_revision_string");
+      const fw = new TextDecoder().decode(await ch.readValue());
+      $("fw").textContent = `ファームウェア: v${fw}`;
+      log(`firmware v${fw}`);
+    } catch (e) {
+      log(`ファームウェアのバージョンを読めませんでした: ${e.message}`);
+    }
 
     const status = await gatt.getPrimaryService(DEVICE_STATUS_SERVICE);
     await watch(status, ADC_MILLIVOLTS_CHAR, (v) => {

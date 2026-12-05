@@ -10,12 +10,14 @@
 //! 構成:
 //!   main ─┬─ softdevice_task … SoftDevice からのイベントを処理する。常に回しておく
 //!         ├─ measure_task    … 5 秒ごとに ADC で測定し、Watch に最新値を流す
+//!         ├─ led_task        … 状態に応じて RGB LED を点滅させる
 //!         └─ ble::run        … アドバタイズ → 接続 → 値の変化を notify
 #![no_std]
 #![no_main]
 
 mod battery;
 mod ble;
+mod led;
 
 use defmt::{info, unwrap};
 use embassy_executor::Spawner;
@@ -23,11 +25,24 @@ use embassy_nrf::gpio::{Level, Output, OutputDrive};
 use embassy_nrf::interrupt::{self, InterruptExt, Priority};
 use embassy_nrf::{bind_interrupts, saadc};
 use nrf_softdevice::Softdevice;
-use {defmt_rtt as _, panic_probe as _};
+use defmt_rtt as _;
 
 bind_interrupts!(struct Irqs {
     SAADC => saadc::InterruptHandler;
 });
+
+/// Rust の panic（SoftDevice の内部エラーもここに来る）: ログを出して赤 LED を点滅させ続ける
+#[panic_handler]
+fn panic(info: &core::panic::PanicInfo) -> ! {
+    defmt::error!("panic: {}", defmt::Display2Format(info));
+    led::panic_blink()
+}
+
+/// defmt の `unwrap!` などが失敗したとき（メッセージは defmt が出力済み）
+#[defmt::panic_handler]
+fn defmt_panic() -> ! {
+    led::panic_blink()
+}
 
 #[embassy_executor::task]
 async fn softdevice_task(sd: &'static Softdevice) -> ! {
@@ -42,6 +57,9 @@ async fn main(spawner: Spawner) {
     let p = embassy_nrf::init(config);
     info!("boot: fw-xiao-nrf v{}", env!("CARGO_PKG_VERSION"));
 
+    // ---- LED ----
+    spawner.spawn(unwrap!(led::led_task(led::Leds::new(p.P0_26, p.P0_30, p.P0_06))));
+
     // ---- 電池電圧の測定 ----
     // P0.14 (VBAT_ENABLE) は LOW にしておく。BAT パッドの分圧回路は使わないが、
     // HIGH にすると BAT パッドに何かつながったとき P0.31 に定格を超える電圧がかかるおそれがあるため。
@@ -53,7 +71,7 @@ async fn main(spawner: Spawner) {
 
     // ---- BLE（SoftDevice S140）----
     let sd = Softdevice::enable(&ble::softdevice_config());
-    let server = unwrap!(ble::Server::new(sd));
+    let server = ble::new_server(sd);
     spawner.spawn(unwrap!(softdevice_task(sd)));
 
     // BLE アドレスは SoftDevice がチップ固有の ID（FICR）から作る固定値をそのまま使う

@@ -12,6 +12,7 @@ use nrf_softdevice::{Softdevice, raw};
 use shared::uuid::{self, str_eq};
 
 use crate::battery::{READING, Reading};
+use crate::led::{self, LedState};
 
 const DEVICE_NAME: &str = "XIAO-HID";
 
@@ -32,9 +33,32 @@ pub struct DeviceStatusService {
     adc_raw: i16,
 }
 
+/// 標準の Device Information Service。nRF Connect などでもそのまま読める
+#[nrf_softdevice::gatt_service(uuid = "180a")]
+pub struct DeviceInformationService {
+    /// Model Number String
+    #[characteristic(uuid = "2a24", read)]
+    model_number: heapless::String<24>,
+    /// Firmware Revision String（ワークスペースの Cargo.toml の version）
+    #[characteristic(uuid = "2a26", read)]
+    firmware_revision: heapless::String<16>,
+}
+
 #[nrf_softdevice::gatt_server]
 pub struct Server {
+    device_info: DeviceInformationService,
     status: DeviceStatusService,
+}
+
+pub const FIRMWARE_VERSION: &str = env!("CARGO_PKG_VERSION");
+const MODEL_NUMBER: &str = "XIAO nRF52840";
+
+/// GATT サーバーを作り、固定値（モデル名・バージョン）を入れる
+pub fn new_server(sd: &mut Softdevice) -> Server {
+    let server = unwrap!(Server::new(sd));
+    unwrap!(server.device_info.model_number_set(&unwrap!(heapless::String::try_from(MODEL_NUMBER))));
+    unwrap!(server.device_info.firmware_revision_set(&unwrap!(heapless::String::try_from(FIRMWARE_VERSION))));
+    server
 }
 
 /// SoftDevice の設定。ここで決めた接続数や MTU に応じて SoftDevice が使う RAM 量が変わる
@@ -88,11 +112,14 @@ pub async fn run(sd: &'static Softdevice, server: &Server) -> ! {
             scan_data: &SCAN_DATA,
         };
         info!("[adv] advertising");
+        led::set_state(LedState::Advertising);
         let conn = unwrap!(peripheral::advertise_connectable(sd, adv, &peripheral::Config::default()).await);
         info!("[adv] connected");
+        led::set_state(LedState::Connected);
 
         // 接続中だけ動かすタスク。どちらかが終わったら（=切断）アドバタイズに戻る
         let gatt = gatt_server::run(&conn, server, |e| match e {
+            ServerEvent::DeviceInfo(e) => match e {},
             ServerEvent::Status(DeviceStatusServiceEvent::AdcMvCccdWrite { notifications }) => {
                 info!("[gatt] adc_mv notify: {}", notifications)
             }

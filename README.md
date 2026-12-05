@@ -22,6 +22,7 @@ hid-device/
 │   ├── main.rs          初期化、SoftDevice の起動
 │   ├── battery.rs       SAADC による電池電圧の測定（XIAO 固有）
 │   ├── ble.rs           GATT 定義とアドバタイズ（nrf-softdevice）
+│   ├── led.rs           RGB LED による状態表示
 │   └── memory.x         フラッシュ配置（出荷時のブートローダー + S140 構成のまま、設定保存領域つき）
 ├── web/
 │   └── battery-viewer.html   Web Bluetooth で値を確認するページ
@@ -49,7 +50,7 @@ cargo build --release
 
 ```sh
 cd ..   # リポジトリのルート
-python3 tools/elf2uf2.py target/thumbv7em-none-eabihf/release/fw-xiao-nrf fw-xiao-nrf-v0.0.1.uf2 \
+python3 tools/elf2uf2.py target/thumbv7em-none-eabihf/release/fw-xiao-nrf fw-xiao-nrf-v<バージョン>.uf2 \
     --hex vendor/s140_nrf52_7.3.0/s140_nrf52_7.3.0_softdevice.hex
 ```
 
@@ -84,9 +85,21 @@ probe-rs download --chip nRF52840_xxAA --binary-format hex vendor/s140_nrf52_7.3
 
 バージョンはルートの `Cargo.toml` の `[workspace.package] version` で一元管理する（0.0.1 から開始）。
 
-- CI が作る UF2 のファイル名に入る（`fw-xiao-nrf-v0.0.1.uf2`）
-- 起動時のログにも出る（`boot: fw-xiao-nrf v0.0.1`）
-- 上げるタイミング: 実機に配る UF2 の中身が変わるとき。同じ番号のまま push すると同じファイル名で作り直される
+- CI が作る UF2 のファイル名に入る（`fw-xiao-nrf-v0.0.2.uf2`）
+- 起動時のログにも出る（`boot: fw-xiao-nrf v0.0.2`）
+- 上げるタイミング: 当面は更新のたびにパッチバージョン（末尾）を 1 つ上げる
+- BLE の Device Information Service（Firmware Revision）でも公開しているので、nRF Connect や Web ページで書き込み済みのバージョンを確認できる
+
+## LED の点滅パターン
+
+| 状態 | パターン |
+|---|---|
+| 起動直後 | 赤 → 緑 → 青 を順に 1 回ずつ点灯 |
+| 接続待ち（アドバタイズ中） | 青を短く 1 回点滅、1 秒周期 |
+| 接続中 | 緑を短く 2 回点滅、3 秒周期 |
+| 異常停止（panic） | 赤が速く点滅し続ける |
+
+充電 LED（赤、USB 端子の横）は充電 IC が直接点灯させるもので、ファームウェアとは関係ない。
 
 ## 値の確認
 
@@ -96,6 +109,8 @@ probe-rs download --chip nRF52840_xxAA --binary-format hex vendor/s140_nrf52_7.3
 
 | サービス | キャラクタリスティック | 形式 |
 |---|---|---|
+| Device Information (0x180A) | Model Number (0x2A24) | 文字列（`XIAO nRF52840`） |
+| 〃 | Firmware Revision (0x2A26) | 文字列（例: `0.0.2`） |
 | Device Status `bf1d0100-…` | ADC 電圧 `bf1d0101-…` | u16 LE [mV]（測定端子の電圧） |
 | 〃 | ADC 生値 `bf1d0102-…` | i16 LE（12bit、フルスケール 3.6V） |
 
