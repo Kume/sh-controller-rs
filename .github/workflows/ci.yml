@@ -1,9 +1,16 @@
 name: CI
 
+# どのブランチへの push でも走らせる（作業ブランチでも PR を作らずに結果を見られるように）。
+# pull_request も併記すると同じコミットで 2 回走るので外している。
+# Actions タブから手動でも実行できるよう workflow_dispatch を付ける。
 on:
   push:
-    branches: [main]
-  pull_request:
+  workflow_dispatch:
+
+# 同じブランチに続けて push したら、古い実行は取り消す（main は各コミットの UF2 を残したいので取り消さない）
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 
 jobs:
   # ボード非依存のロジックをホスト上でテスト
