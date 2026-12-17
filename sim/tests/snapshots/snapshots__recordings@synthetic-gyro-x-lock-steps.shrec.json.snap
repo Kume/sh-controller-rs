@@ -1,0 +1,26 @@
+---
+source: sim/tests/snapshots.rs
+expression: "sim::snapshot::render(&rec, &options, &result)"
+input_file: recordings/synthetic-gyro-x-lock-steps.shrec.json
+---
+# title: ジャイロ回転ボタン: x 軸ロックで 4 段進めて 2 段戻す
+# config: AQAFAAAB/wMTCAAgAC0uAR0AYEEgLzABQFIABABAAAUAAQYCAwABIIABAgMEBQYHCAA=
+# samples: 152 ticks: 152
+  -------  seq=12     mark    Z を押す
+  -------  seq=18     mark    x を 4 段分回す（z にも少し漏れる）
+    0.534s seq=32     press   Minus
+    0.534s seq=32     release
+    0.633s seq=38     press   Minus
+    0.633s seq=38     release
+    0.717s seq=43     press   Minus
+    0.717s seq=43     release
+    0.983s seq=59     press   Minus
+    0.983s seq=59     release
+    1.117s seq=67     press   Equal
+    1.117s seq=67     release
+  -------  seq=68     mark    x を 2 段分戻す
+    1.383s seq=83     press   Equal
+    1.383s seq=83     release
+  -------  seq=106    mark    ロック中に z を大きく回す（何も出ない想定）
+  -------  seq=142    mark    Z を離す
+# summary: 6 presses (Equal x2, Minus x4)

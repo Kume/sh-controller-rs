@@ -26,9 +26,7 @@ const WHO_AM_I_VALUES: [u8; 2] = [0x6a, 0x69];
 /// ODR 416Hz（0110）+ ±2000 dps（11）
 const CTRL2_G_VALUE: u8 = 0b0110_1100;
 /// ±2000 dps のときの感度 [dps/LSB]
-const DPS_PER_LSB: f32 = 0.07;
-/// C++ 版と同じ換算（dps / 300）。sh-config の分割数はこの値を前提に作られている
-const DPS_PER_UNIT: f32 = 300.0;
+const DPS_PER_LSB: f32 = shared::imu::LSM6DS3_DPS_PER_LSB_2000;
 
 const TIMEOUT: Duration = Duration::from_millis(5);
 
@@ -79,8 +77,13 @@ impl Imu {
         let mut raw = [0u8; 6];
         match with_timeout(TIMEOUT, self.twim.write_read(ADDRESS, &[REG_OUTX_L_G], &mut raw)).await {
             Ok(Ok(())) => {
-                let axis = |i: usize| i16::from_le_bytes([raw[i * 2], raw[i * 2 + 1]]) as f32 * DPS_PER_LSB / DPS_PER_UNIT;
-                Some([axis(0), axis(1), axis(2)])
+                let axis = |i: usize| i16::from_le_bytes([raw[i * 2], raw[i * 2 + 1]]);
+                // 換算式は再生ツールと共通（C++ 版と同じ dps / 300）
+                Some(shared::imu::gyro_raw_to_units(
+                    [axis(0), axis(1), axis(2)],
+                    DPS_PER_LSB,
+                    shared::params::Params::DEFAULT.gyro_dps_per_unit,
+                ))
             }
             _ => None,
         }

@@ -1,8 +1,8 @@
 [workspace]
 resolver = "3"
-members = ["shared", "fw-xiao-nrf"]
-# ルートで `cargo test` したときはホストで動く shared だけを対象にする
-default-members = ["shared"]
+members = ["shared", "fw-xiao-nrf", "sim", "sim-wasm"]
+# ルートで `cargo test` したときはホストで動くものだけを対象にする（sim は録画のスナップショットテストを含む）
+default-members = ["shared", "sim"]
 
 # ファームウェアのバージョン（全 crate 共通）。リリースのたびにここを上げる。
 # CI が作る UF2 のファイル名にもこの値が入る（例: fw-xiao-nrf-v0.0.1.uf2）

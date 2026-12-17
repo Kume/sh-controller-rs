@@ -1,0 +1,25 @@
+---
+source: sim/tests/snapshots.rs
+expression: "sim::snapshot::render(&rec, &options, &result)"
+input_file: recordings/synthetic-stick-four-direction-sweep.shrec.json
+---
+# title: スティック 4 方向: 1 周と境目での揺れ
+# config: AQAEAP///wMRHSABBDChBQIQQFJPUVA=
+# samples: 170 ticks: 170
+  -------  seq=6      mark    上へゆっくり倒す（中央判定のしきい値をまたぐ）
+    0.350s seq=21     press   ArrowUp
+  -------  seq=32     mark    外周に沿って時計回りに 1 周
+    0.734s seq=44     press   Ctrl+ArrowRight
+    1.100s seq=66     press   ArrowDown
+    1.484s seq=89     press   Alt+ArrowLeft
+    1.850s seq=111    press   ArrowUp
+  -------  seq=122    mark    右と下の境目（0.375）付近で揺らす
+    2.033s seq=122    press   ArrowDown
+    2.134s seq=128    press   Ctrl+ArrowRight
+    2.217s seq=133    press   ArrowDown
+    2.300s seq=138    press   Ctrl+ArrowRight
+    2.384s seq=143    press   ArrowDown
+    2.483s seq=149    press   Ctrl+ArrowRight
+  -------  seq=152    mark    中央へ戻す
+    2.567s seq=154    release
+# summary: 11 presses (Alt+ArrowLeft x1, ArrowDown x4, ArrowUp x2, Ctrl+ArrowRight x4)

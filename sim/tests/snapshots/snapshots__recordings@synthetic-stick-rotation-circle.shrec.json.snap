@@ -1,0 +1,86 @@
+---
+source: sim/tests/snapshots.rs
+expression: "sim::snapshot::render(&rec, &options, &result)"
+input_file: recordings/synthetic-stick-rotation-circle.shrec.json
+---
+# title: スティック回転 16 分割と、L 押しながらの 8 方向
+# config: AQAFAAAB/wMTCAAgAC0uAR0AYEEgLzABQFIABABAAAUAAQYCAwABIIABAgMEBQYHCAA=
+# samples: 251 ticks: 251
+  -------  seq=6      mark    上に倒して時計回りに 1.5 周
+    0.183s seq=11     press   BracketLeft
+    0.183s seq=11     release
+    0.283s seq=17     press   BracketLeft
+    0.283s seq=17     release
+    0.350s seq=21     press   BracketLeft
+    0.350s seq=21     release
+    0.433s seq=26     press   BracketLeft
+    0.433s seq=26     release
+    0.533s seq=32     press   BracketLeft
+    0.533s seq=32     release
+    0.617s seq=37     press   BracketLeft
+    0.617s seq=37     release
+    0.683s seq=41     press   BracketLeft
+    0.683s seq=41     release
+    0.767s seq=46     press   BracketLeft
+    0.767s seq=46     release
+    0.850s seq=51     press   BracketLeft
+    0.850s seq=51     release
+    0.933s seq=56     press   BracketLeft
+    0.933s seq=56     release
+    1.017s seq=61     press   BracketLeft
+    1.017s seq=61     release
+    1.117s seq=67     press   BracketLeft
+    1.117s seq=67     release
+    1.184s seq=71     press   BracketLeft
+    1.184s seq=71     release
+    1.284s seq=77     press   BracketLeft
+    1.284s seq=77     release
+    1.350s seq=81     press   BracketLeft
+    1.350s seq=81     release
+    1.433s seq=86     press   BracketLeft
+    1.433s seq=86     release
+    1.534s seq=92     press   BracketLeft
+    1.534s seq=92     release
+    1.600s seq=96     press   BracketLeft
+    1.600s seq=96     release
+    1.683s seq=101    press   BracketLeft
+    1.683s seq=101    release
+    1.767s seq=106    press   BracketLeft
+    1.767s seq=106    release
+    1.867s seq=112    press   BracketLeft
+    1.867s seq=112    release
+    1.933s seq=116    press   BracketLeft
+    1.933s seq=116    release
+    2.034s seq=122    press   BracketLeft
+    2.034s seq=122    release
+    2.100s seq=126    press   BracketLeft
+    2.100s seq=126    release
+  -------  seq=127    mark    反時計回りに半周戻す
+    2.134s seq=128    press   Shift+BracketRight
+    2.134s seq=128    release
+    2.217s seq=133    press   Shift+BracketRight
+    2.217s seq=133    release
+    2.300s seq=138    press   Shift+BracketRight
+    2.300s seq=138    release
+    2.367s seq=142    press   Shift+BracketRight
+    2.367s seq=142    release
+    2.450s seq=147    press   Shift+BracketRight
+    2.450s seq=147    release
+    2.550s seq=153    press   Shift+BracketRight
+    2.550s seq=153    release
+    2.633s seq=158    press   Shift+BracketRight
+    2.633s seq=158    release
+    2.700s seq=162    press   Shift+BracketRight
+    2.700s seq=162    release
+  -------  seq=174    mark    L を押しながら 8 方向で 1 周
+    2.900s seq=174    press   0x01
+    2.967s seq=178    press   0x02
+    3.117s seq=187    press   Ctrl+0x03
+    3.233s seq=194    press   A
+    3.383s seq=203    press   B
+    3.517s seq=211    press   Shift+C
+    3.650s seq=219    press   D
+    3.767s seq=226    press   GUI+E
+    3.917s seq=235    press   0x01
+    3.984s seq=239    release
+# summary: 41 presses (0x01 x2, 0x02 x1, A x1, B x1, BracketLeft x24, Ctrl+0x03 x1, D x1, GUI+E x1, Shift+BracketRight x8, Shift+C x1)
