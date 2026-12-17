@@ -1,0 +1,173 @@
+== sample
+Combination Buttons:
+  0
+  1
+  2
+
+Combination 000:
+  Buttons:
+    3 : Standard 8
+    4 : Standard 7
+    5 : Standard 10
+    6 : Standard 9
+    7 : Standard 12
+    8 : Standard 11
+    9 : Standard 13
+  Sticks:
+    0 : Rotate [split=8]
+      + : 30
+      - : 31
+Combination 001:
+  Buttons: Empty
+  Sticks: Empty
+Combination 010:
+  Buttons: Empty
+  Sticks: Empty
+Combination 011:
+  Buttons: Empty
+  Sticks: Empty
+Combination 100:
+  Buttons: Empty
+  Sticks: Empty
+Combination 101:
+  Buttons: Empty
+  Sticks: Empty
+Combination 110:
+  Buttons: Empty
+  Sticks: Empty
+Combination 111:
+  Buttons: Empty
+  Sticks: Empty
+== modifiers_four_button
+Combination Buttons: None
+
+Combination 000:
+  Buttons:
+    0 : Standard [Ctrl]4
+    1 : Standard [Shift]5
+    2 : Standard [Ctrl/Shift]6
+    3 : Standard [Alt]7
+    4 : Standard [Gui]8
+    5 : Standard [Ctrl/Shift/Alt/Gui]9
+    6 : Empty
+    7 : Empty
+    8 : Empty
+    9 : Empty
+  Sticks:
+    0 : 4Button
+      Up    : [Ctrl]82
+      Right : [Shift]79
+      Down  : [Alt]81
+      Left  : [Gui]80
+== eight_button_rotate_stick
+Combination Buttons:
+  9
+
+Combination 000:
+  Buttons: Empty
+  Sticks:
+    0 : 8Button
+      Up         : 30
+      Up-Right   : [Ctrl]31
+      Right      : [Shift]32
+      Down-Right : [Ctrl/Shift]33
+      Down       : [Alt]34
+      Down-Left  : [Ctrl/Alt]35
+      Left       : [Shift/Alt]36
+      Up-Left    : [Ctrl/Shift/Alt]37
+Combination 001:
+  Buttons:
+    0 : Standard 44
+    1 : Empty
+    2 : Empty
+    3 : Empty
+    4 : Empty
+    5 : Empty
+    6 : Empty
+    7 : Empty
+    8 : Empty
+  Sticks:
+    0 : Rotate [split=12]
+      + : [Ctrl]80
+      - : [Shift]79
+== rotate_motion
+Combination Buttons: None
+
+Combination 000:
+  Buttons:
+    0 : Rotation [lock:enable
+      x : split-8
+      x+ : [Ctrl]30
+      x- : 31
+      y : split-0
+      y+ : 0
+      y- : 0
+      z : split-4
+      z+ : 43
+      z- : [Shift]44
+    1 : Empty
+    2 : Empty
+    3 : Empty
+    4 : Empty
+    5 : Empty
+    6 : Empty
+    7 : Empty
+    8 : Empty
+    9 : Empty
+  Sticks: Empty
+== combinations_and_empty
+Combination Buttons:
+  0
+  1
+
+Combination 000:
+  Buttons: Empty
+  Sticks: Empty
+Combination 001:
+  Buttons: Empty
+  Sticks:
+    0 : Empty
+Combination 010:
+  Buttons:
+    2 : Empty
+    3 : Empty
+    4 : Empty
+    5 : Empty
+    6 : Empty
+    7 : Empty
+    8 : Empty
+    9 : Empty
+  Sticks: Empty
+Combination 011:
+  Buttons:
+    2 : Standard 4
+    3 : Empty
+    4 : Empty
+    5 : Empty
+    6 : Empty
+    7 : Empty
+    8 : Empty
+    9 : Empty
+  Sticks:
+    0 : Rotate [split=0]
+      + : 0
+      - : 0
+== combination_break
+Combination Buttons: None
+
+Combination 000:
+  Buttons: Empty
+  Sticks: Empty
+== unknown_version
+error 2
+== sense_on_rp2040
+error 3
+== default
+Combination Buttons: None
+
+Combination 000:
+  Buttons:
+    0 : Standard 4
+    1 : Standard 5
+    2 : Standard 6
+  Sticks: Empty
