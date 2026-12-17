@@ -17,7 +17,12 @@ BLE スタックはボードごとに別実装にする方針:
 hid-device/
 ├── shared/            ボード非依存のロジック（no_std、ホストで cargo test 可）
 │   ├── adc.rs           ADC 生値 → 電圧 [mV] の変換
-│   └── uuid.rs          独自 GATT サービスの UUID（Web アプリと共通）
+│   ├── config.rs        sh-config の設定バイナリ（format version 1）の解釈
+│   ├── keyboard.rs      キー入力 1 つ分の値（修飾キー + HID キーコード）
+│   ├── pad_board.rs     入力基板（I2C 0x19）のパケットの解釈
+│   ├── storage.rs       フラッシュに保存する設定の形式（C++ 版 RP2040 と互換）
+│   ├── uuid.rs          独自 GATT サービスの UUID（Web アプリと共通）
+│   └── tests/           C++ 版との比較テスト（期待値は tools/cpp-oracle で作る）
 ├── fw-xiao-nrf/       XIAO nRF52840 用ファームウェア
 │   ├── main.rs          初期化、SoftDevice の起動
 │   ├── battery.rs       SAADC による電池電圧の測定（XIAO 固有）
@@ -28,7 +33,8 @@ hid-device/
 │   └── battery-viewer.html   Web Bluetooth で値を確認するページ
 ├── vendor/s140_nrf52_7.3.0/   SoftDevice S140 の HEX とライセンス
 └── tools/
-    └── elf2uf2.py       ELF (+HEX) → UF2 変換（依存なし）
+    ├── elf2uf2.py       ELF (+HEX) → UF2 変換（依存なし）
+    └── cpp-oracle/      C++ 版ファームウェアの SHConfig で期待値を作る（g++ が要る）
 ```
 
 ## ビルドと書き込み
