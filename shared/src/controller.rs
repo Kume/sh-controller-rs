@@ -9,14 +9,12 @@
 use heapless::Deque;
 
 use crate::config::{ButtonConfig, Config, KeyboardValue, PositiveAndNegative, RotateButtonConfig, StickConfig};
+use crate::params::Params;
 use crate::rotation::RotationCounter;
 
 /// 送信待ちのキーの最大数。溢れそうなときは新しいキーを捨てる
 pub const KEY_QUEUE_SIZE: usize = 32;
 pub type KeyQueue = Deque<KeyboardValue, KEY_QUEUE_SIZE>;
-
-/// スティックの倒し量（x² + y²）がこれ以下なら中央とみなす
-const STICK_CENTER_THRESHOLD: f32 = 0.6;
 
 /// 入力の読み取り。ボードごとに実装する
 pub trait Inputs {
@@ -35,6 +33,39 @@ pub struct MotionSample {
     pub gyro: [f32; 3],
 }
 
+/// [`Controller::debug_state`] の戻り値
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct DebugState {
+    /// 押されている組み合わせボタン（bit i = 組み合わせボタン i）
+    pub combination: u8,
+    /// 有効な通常ボタンの位置 + 1（0 = なし）
+    pub button: u8,
+    /// 最後に送ったキー
+    pub last_key: KeyboardValue,
+    /// ジャイロ回転ボタンを押している間の状態
+    pub gyro_rotation: Option<RotationDebug>,
+    /// スティック回転の状態
+    pub stick_rotation: Option<StickRotationDebug>,
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct RotationDebug {
+    /// 軸ごとの積算回転量（分割数を掛けた値）
+    pub total: [f32; 3],
+    /// 軸ごとの、越えた分割点の数
+    pub count: [i32; 3],
+    pub locked_axis: Option<u8>,
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct StickRotationDebug {
+    pub total: f32,
+    pub count: i32,
+    /// 上を 0、時計回りを正、1 周を 1.0 とした角度
+    pub last_angle: f32,
+    pub is_in_center_area: bool,
+}
+
 #[derive(Clone, Copy, Debug, PartialEq)]
 enum State {
     None,
@@ -51,6 +82,7 @@ impl State {
 }
 
 pub struct Controller {
+    params: Params,
     state: State,
     last_key: KeyboardValue,
     last_combination: u8,
@@ -98,7 +130,41 @@ fn dominant_axis(rotation: &[RotationCounter; 3]) -> Option<usize> {
 
 impl Controller {
     pub const fn new() -> Self {
-        Self { state: State::None, last_key: KeyboardValue::RELEASED, last_combination: 0, last_button: 0 }
+        Self::with_params(Params::DEFAULT)
+    }
+
+    /// パラメータを変えて作る（再生ツールでの検討用。ファームウェアは [`Self::new`] を使う）
+    pub const fn with_params(params: Params) -> Self {
+        Self { params, state: State::None, last_key: KeyboardValue::RELEASED, last_combination: 0, last_button: 0 }
+    }
+
+    /// 内部状態の写し。再生ツールが途中経過を記録するために使う（ファームウェアからは呼ばない）
+    pub fn debug_state(&self) -> DebugState {
+        let mut s = DebugState {
+            combination: self.last_combination,
+            button: self.last_button,
+            last_key: self.last_key,
+            ..DebugState::default()
+        };
+        match self.state {
+            State::None => {}
+            State::RotateMotion { locked_axis, rotation } => {
+                s.gyro_rotation = Some(RotationDebug {
+                    total: rotation.map(|r| r.total()),
+                    count: rotation.map(|r| r.count()),
+                    locked_axis: locked_axis.map(|a| a as u8),
+                });
+            }
+            State::StickRotation { rotation, last_angle, is_in_center_area } => {
+                s.stick_rotation = Some(StickRotationDebug {
+                    total: rotation.total(),
+                    count: rotation.count(),
+                    last_angle,
+                    is_in_center_area,
+                });
+            }
+        }
+        s
     }
 
     /// 1 周期分の処理。送るキーを `keys` に積む
@@ -164,7 +230,7 @@ impl Controller {
             }
 
             let (x, y) = inputs.stick(index);
-            if x * x + y * y <= STICK_CENTER_THRESHOLD {
+            if x * x + y * y <= self.params.stick_center_threshold {
                 match stick {
                     StickConfig::Rotate { .. } => self.state = State::stick_rotation(0.0, true),
                     _ => {
@@ -213,7 +279,7 @@ impl Controller {
                     } else if diff > 0.5 {
                         diff -= 1.0;
                     }
-                    let count_diff = rotation.add(diff * *split_size as f32);
+                    let count_diff = rotation.add_with_hysteresis(diff * *split_size as f32, self.params.rotation_hysteresis);
                     self.state = State::StickRotation { rotation, last_angle: angle, is_in_center_area: false };
                     push_count_diff(keys, count_diff, key);
                 }
@@ -240,6 +306,7 @@ impl Controller {
             return;
         };
 
+        let hysteresis = self.params.rotation_hysteresis;
         let active = |axis: usize| locked_axis.is_none_or(|locked| locked == axis);
         let mut adding = [0.0f32; 3];
         for sample in motion {
@@ -252,7 +319,7 @@ impl Controller {
         let mut diff = [0i32; 3];
         for axis in 0..3 {
             if active(axis) {
-                diff[axis] = rotation[axis].add(adding[axis]);
+                diff[axis] = rotation[axis].add_with_hysteresis(adding[axis], hysteresis);
             }
         }
 

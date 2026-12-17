@@ -1,0 +1,37 @@
+---
+source: sim/tests/snapshots.rs
+expression: "sim::snapshot::render(&rec, &options, &result)"
+input_file: recordings/synthetic-gyro-split-point-jitter.shrec.json
+---
+# title: ジャイロ回転ボタン: 分割点付近での小刻みな揺れ
+# config: AQAFAAAB/wMTCAAgAC0uAR0AYEEgLzABQFIABABAAAUAAQYCAwABIIABAgMEBQYHCAA=
+# samples: 150 ticks: 150
+  -------  seq=10     mark    x を 1 段 + 少しだけ回す
+    0.450s seq=27     press   Minus
+    0.450s seq=27     release
+  -------  seq=34     mark    分割点付近で小さく戻して進める (1)
+    0.633s seq=38     press   Equal
+    0.633s seq=38     release
+    0.817s seq=49     press   Minus
+    0.817s seq=49     release
+  -------  seq=54     mark    分割点付近で小さく戻して進める (2)
+    0.967s seq=58     press   Equal
+    0.967s seq=58     release
+    1.133s seq=68     press   Minus
+    1.133s seq=68     release
+  -------  seq=74     mark    分割点付近で小さく戻して進める (3)
+    1.317s seq=79     press   Equal
+    1.317s seq=79     release
+    1.467s seq=88     press   Minus
+    1.467s seq=88     release
+  -------  seq=94     mark    分割点付近で小さく戻して進める (4)
+    1.650s seq=99     press   Equal
+    1.650s seq=99     release
+    1.800s seq=108    press   Minus
+    1.800s seq=108    release
+  -------  seq=114    mark    1.25 段を越えて戻す
+    1.983s seq=119    press   Equal
+    1.983s seq=119    release
+    2.167s seq=130    press   Equal
+    2.167s seq=130    release
+# summary: 11 presses (Equal x6, Minus x5)
