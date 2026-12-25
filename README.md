@@ -49,7 +49,7 @@ hid-device/
 │   ├── controller.rs    入力 → キー入力の変換（sh-controller-xiao の SHController の移植）
 │   ├── rotation.rs      回転入力をキーの回数に変える計算
 │   ├── pad.rs           パッド基板の I2C パケットの解析
-│   ├── kv_store.rs      フラッシュのキー・値ストア（sequential-storage）。壊れていたら初期化する
+│   ├── kv_store.rs      フラッシュのキー・値ストア（sequential-storage）。他のファームの残りデータは起動時に消す
 │   └── uuid.rs          GATT サービスの UUID（Web アプリと共通）
 ├── fw-xiao-nrf/       XIAO nRF52840 用ファームウェア
 │   ├── main.rs          初期化、起動モードの判定
