@@ -8,7 +8,14 @@ heapless = "0.9"
 # no_std で atan2 などの浮動小数点関数を使うため
 libm = "0.2"
 defmt = { version = "1.0", optional = true }
+embedded-storage-async = "0.4"
+# 設定とペアリング情報をフラッシュに保存する（電源断に強いキー・値ストア）
+sequential-storage = "8.0"
+
+[dev-dependencies]
+# テストで async 関数を最後まで実行する block_on のため
+embassy-futures = "0.1"
 
 [features]
 # ファームウェア側でログに出せるよう defmt::Format を実装する
-defmt = ["dep:defmt", "heapless/defmt"]
+defmt = ["dep:defmt", "heapless/defmt", "sequential-storage/defmt"]

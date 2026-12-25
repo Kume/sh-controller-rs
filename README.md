@@ -49,6 +49,7 @@ hid-device/
 │   ├── controller.rs    入力 → キー入力の変換（sh-controller-xiao の SHController の移植）
 │   ├── rotation.rs      回転入力をキーの回数に変える計算
 │   ├── pad.rs           パッド基板の I2C パケットの解析
+│   ├── kv_store.rs      フラッシュのキー・値ストア（sequential-storage）。壊れていたら初期化する
 │   └── uuid.rs          GATT サービスの UUID（Web アプリと共通）
 ├── fw-xiao-nrf/       XIAO nRF52840 用ファームウェア
 │   ├── main.rs          初期化、起動モードの判定
@@ -58,7 +59,7 @@ hid-device/
 │   ├── keyboard.rs      通常モード: 入力処理タスク、アドバタイズと接続
 │   ├── bond.rs          ペアリング（LESC の鍵交換）とペアリング情報の保存
 │   ├── config_mode.rs   設定モード: 設定の受信（Long Write の組み立て）と保存
-│   ├── storage.rs       フラッシュのキー・値ストア（sequential-storage）
+│   ├── storage.rs       設定とペアリング情報の保存（保存場所とキーの定義）
 │   ├── input.rs         ボタンとパッド基板の読み取り
 │   ├── imu.rs           Sense の IMU（LSM6DS3TR-C）のジャイロ読み取り
 │   ├── led.rs           RGB LED による状態表示

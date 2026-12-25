@@ -30,9 +30,6 @@ cortex-m = "0.7"
 cortex-m-rt = "0.7"
 static_cell = "2"
 heapless = "0.9"
-embedded-storage-async = "0.4"
-# 設定とペアリング情報をフラッシュに保存する（電源断に強いキー・値ストア）
-sequential-storage = { version = "8.0", features = ["defmt"] }
 # LE Secure Connections の鍵交換（P-256 ECDH）
 p256 = { version = "0.13", default-features = false, features = ["arithmetic", "ecdh"] }
 rand_core = "0.6"

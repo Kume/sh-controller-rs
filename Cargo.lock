@@ -713,12 +713,10 @@ dependencies = [
  "embassy-nrf",
  "embassy-sync",
  "embassy-time",
- "embedded-storage-async",
  "heapless",
  "nrf-softdevice",
  "p256",
  "rand_core 0.6.4",
- "sequential-storage",
  "shared",
  "static_cell",
 ]
@@ -1146,8 +1144,11 @@ name = "shared"
 version = "0.0.2"
 dependencies = [
  "defmt",
+ "embassy-futures",
+ "embedded-storage-async",
  "heapless",
  "libm",
+ "sequential-storage",
 ]
 
 [[package]]
