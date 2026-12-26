@@ -121,6 +121,9 @@ async fn main(spawner: Spawner) {
 
     // ---- BLE（SoftDevice S140）----
     let sd = Softdevice::enable(&ble::softdevice_config());
+    if mode == Mode::Config {
+        ble::set_random_address(sd);
+    }
     info!("address = {:?}", nrf_softdevice::ble::get_address(sd));
 
     if mode == Mode::Config {

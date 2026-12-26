@@ -7,11 +7,13 @@ use nrf_softdevice::ble::Connection;
 use nrf_softdevice::ble::gatt_server::builder::ServiceBuilder;
 use nrf_softdevice::ble::gatt_server::characteristic::{Attribute, Metadata, Properties};
 use nrf_softdevice::ble::gatt_server::RegisterError;
-use nrf_softdevice::ble::Uuid;
+use nrf_softdevice::ble::{Address, AddressType, Uuid, set_address};
 use nrf_softdevice::{Softdevice, raw};
+use rand_core::RngCore;
 use shared::uuid::{self, str_eq};
 
 use crate::battery::{READING, Reading};
+use crate::bond::SoftdeviceRng;
 
 /// build.rs が決める。main の CI ビルドだけ `0.0.3` の形で、それ以外は `-dev` が付く
 pub const FIRMWARE_VERSION: &str = env!("FW_VERSION");
@@ -93,6 +95,19 @@ pub fn add_device_information_service(sd: &mut Softdevice) -> Result<(), Registe
         .build();
     sb.build();
     Ok(())
+}
+
+/// 起動ごとに違うランダムなアドレス（random static）を名乗る。設定モード用で、広告を始める前に呼ぶこと。
+///
+/// 設定モードは通常モードとサービス構成が違う。同じアドレスのままだと、ペアリング済みの PC が
+/// 同じ機器とみなして自動で接続したり、覚えていたサービス構成を使ったりするおそれがある（C++ 版も同じ対策）。
+/// 変更は SoftDevice の RAM 上だけなので、次の起動では元の固定アドレスに戻る。
+pub fn set_random_address(sd: &Softdevice) {
+    let mut bytes = [0; 6];
+    SoftdeviceRng.fill_bytes(&mut bytes);
+    // random static アドレスは、最上位 2 ビットを 1 にする決まり（bytes はリトルエンディアン）
+    bytes[5] |= 0xC0;
+    set_address(sd, &Address::new(AddressType::RandomStatic, bytes));
 }
 
 /// SoftDevice の設定。ここで決めた接続数や MTU に応じて SoftDevice が使う RAM 量が変わる
