@@ -129,7 +129,7 @@ async fn main(spawner: Spawner) {
         let server = SERVER.init(unwrap!(config_mode::ConfigServer::new(sd)));
         spawner.spawn(unwrap!(softdevice_task(sd)));
 
-        let storage = init_storage(sd);
+        let storage = init_storage(sd).await;
         let mut buf = [0u8; MAX_CONFIG_SIZE];
         if let Some(len) = storage.lock().await.load(Key::Config, &mut buf).await {
             server.set_current(sd, &buf[..len]);
@@ -143,7 +143,7 @@ async fn main(spawner: Spawner) {
     let server = SERVER.init(unwrap!(hid::KeyboardServer::new(sd)));
     spawner.spawn(unwrap!(softdevice_task(sd)));
 
-    let storage = init_storage(sd);
+    let storage = init_storage(sd).await;
 
     // 設定（なければ既定値: ボタン 0〜2 = a / b / c）
     static CONFIG: StaticCell<Config> = StaticCell::new();
@@ -196,7 +196,7 @@ async fn main(spawner: Spawner) {
 }
 
 /// フラッシュのキー・値ストアを用意する（SoftDevice が動き始めてから呼ぶこと）
-fn init_storage(sd: &'static Softdevice) -> &'static SharedStorage {
+async fn init_storage(sd: &'static Softdevice) -> &'static SharedStorage {
     static STORAGE: StaticCell<SharedStorage> = StaticCell::new();
-    STORAGE.init(Mutex::new(Storage::new(sd)))
+    STORAGE.init(Mutex::new(Storage::open(sd).await))
 }

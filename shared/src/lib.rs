@@ -7,6 +7,7 @@
 pub mod adc;
 pub mod config;
 pub mod controller;
+pub mod kv_store;
 pub mod pad;
 pub mod rotation;
 pub mod uuid;
