@@ -13,13 +13,35 @@ concurrency:
   cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 
 jobs:
-  # ボード非依存のロジックをホスト上でテスト
+  # ボード非依存のロジックと、録画の再生（スナップショットテスト）をホスト上でテスト。
+  # スナップショットが変わっていたら失敗する（CI では insta は .snap を書き換えない）
   test-shared:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
       - uses: Swatinem/rust-cache@v2
       - run: cargo test
+
+  # 処理ロジックの WASM（sh-config のデバッグページ用）をビルドし、成果物として保存
+  build-sim-wasm:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: rustup target add wasm32-unknown-unknown
+      - uses: Swatinem/rust-cache@v2
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: wasm-pack
+      - name: Build
+        run: wasm-pack build sim-wasm --target web --release
+      - uses: actions/upload-artifact@v4
+        with:
+          name: sim-wasm
+          path: |
+            sim-wasm/pkg/*.js
+            sim-wasm/pkg/*.ts
+            sim-wasm/pkg/*.wasm
+            sim-wasm/pkg/package.json
 
   # XIAO nRF52840 用ファームウェアをビルドし、S140 同梱の UF2 を成果物として保存
   build-xiao-nrf:

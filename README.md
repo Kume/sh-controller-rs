@@ -47,6 +47,8 @@ hid-device/
 │   ├── adc.rs           ADC 生値 → 電圧 [mV] の変換
 │   ├── config.rs        設定データ（sh-config の形式）の解析
 │   ├── controller.rs    入力 → キー入力の変換（sh-controller-xiao の SHController の移植）
+│   ├── params.rs        処理ロジックの調整用パラメータ（ファームウェアは既定値のみ使う）
+│   ├── imu.rs           ジャイロ生値の単位換算（実機と再生ツールで共通）
 │   ├── rotation.rs      回転入力をキーの回数に変える計算
 │   ├── pad.rs           パッド基板の I2C パケットの解析
 │   ├── kv_store.rs      フラッシュのキー・値ストア（sequential-storage）。他のファームの残りデータは起動時に消す
@@ -64,6 +66,9 @@ hid-device/
 │   ├── imu.rs           Sense の IMU（LSM6DS3TR-C）のジャイロ読み取り
 │   ├── led.rs           RGB LED による状態表示
 │   └── memory.x         フラッシュ配置（出荷時のブートローダー + S140 構成のまま、設定保存領域つき）
+├── sim/               録画した入力を shared のロジックで再生する（ホスト用。スナップショットテストつき）
+├── sim-wasm/          sim を WebAssembly にして JS から呼べるようにする（sh-config のデバッグページ用）
+├── recordings/        入力の録画（*.shrec.json）。形式は recordings/README.md
 ├── web/
 │   └── battery-viewer.html   Web Bluetooth で値を確認するページ
 ├── vendor/s140_nrf52_7.3.0/   SoftDevice S140 の HEX とライセンス
@@ -158,6 +163,19 @@ probe-rs download --chip nRF52840_xxAA --binary-format hex vendor/s140_nrf52_7.3
 | 〃 | ADC 生値 `bf1d0102-…` | i16 LE（12bit、フルスケール 3.6V） |
 
 測定端子は A0（P0.02）。
+
+## 入力の録画と再生（ロジック検討用）
+
+ジャイロやスティックの処理を変えたときの影響を、録画した入力で確かめるための仕組み。
+ファームウェアと同じ `shared` のコードを、ホスト（`cargo test`）とブラウザ（WASM）で動かす。
+
+- `cargo test` で `recordings/*.shrec.json` をすべて再生し、出たキーを `sim/tests/snapshots/` と比べる。
+  ロジックを変えて結果が変わるとテストが失敗するので、`cargo insta review` で録画ごとの差分を見て承認する
+  （`cargo install cargo-insta` が必要）
+- 合成録画は `cargo run -p sim --example make_synthetic_recordings` で作り直せる
+- WASM: `wasm-pack build sim-wasm --target web --release` → `sim-wasm/pkg/`。CI の Artifacts にもある
+
+実機からの録画（設定モードの Debug Stream、自分用ビルドのみ）と sh-config のデバッグページはまだ無い。
 
 ## ハードウェアメモ（XIAO nRF52840）
 

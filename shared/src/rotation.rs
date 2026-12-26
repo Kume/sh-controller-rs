@@ -12,6 +12,9 @@
 /// f32 では 1.0 に丸められてしまい、整数ちょうどの扱いが TypeScript 版と食い違っていた
 const NEGATIVE_OFFSET: f64 = 0.9999999999;
 
+/// 向きが変わった直後に、分割点を余分に越えなければならない量の既定値（[`crate::params::Params`] で変えられる）
+pub const DEFAULT_HYSTERESIS: f32 = 0.25;
+
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct RotationCounter {
     last_direction: i8,
@@ -31,6 +34,13 @@ impl RotationCounter {
 
     /// 前回からの回転量（分割数を掛けた値。1.0 で分割点 1 つ分）を加え、カウントの増減を返す
     pub fn add(&mut self, rotate: f32) -> i32 {
+        self.add_with_hysteresis(rotate, DEFAULT_HYSTERESIS)
+    }
+
+    /// [`Self::add`] のヒステリシス幅を指定できる版（再生ツールでの検討用）
+    pub fn add_with_hysteresis(&mut self, rotate: f32, hysteresis: f32) -> i32 {
+        // 既定の 0.25 なら 1.25 ちょうどになり、以前の定数と同じ計算になる
+        let limit = 1.0 + hysteresis as f64;
         let current = self.last_rotate + rotate as f64;
         let offset = if (self.first_direction == 0 && current < 0.0) || self.first_direction == -1 {
             NEGATIVE_OFFSET
@@ -40,8 +50,8 @@ impl RotationCounter {
 
         let diff_from_split_point = current + offset - self.count as f64;
         let mut count = libm::floor(current + offset) as i32;
-        if (self.last_direction == -1 && diff_from_split_point > 0.0 && diff_from_split_point < 1.25)
-            || (self.last_direction == 1 && diff_from_split_point < 0.0 && diff_from_split_point > -1.25)
+        if (self.last_direction == -1 && diff_from_split_point > 0.0 && diff_from_split_point < limit)
+            || (self.last_direction == 1 && diff_from_split_point < 0.0 && diff_from_split_point > -limit)
         {
             count = self.count;
         }
