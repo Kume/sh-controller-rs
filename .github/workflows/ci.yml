@@ -18,7 +18,7 @@ jobs:
   test-shared:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: Swatinem/rust-cache@v2
       - run: cargo test
 
@@ -26,7 +26,7 @@ jobs:
   build-sim-wasm:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - run: rustup target add wasm32-unknown-unknown
       - uses: Swatinem/rust-cache@v2
       - uses: taiki-e/install-action@v2
@@ -34,7 +34,7 @@ jobs:
           tool: wasm-pack
       - name: Build
         run: wasm-pack build sim-wasm --target web --release
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: sim-wasm
           path: |
@@ -47,7 +47,7 @@ jobs:
   build-xiao-nrf:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - run: rustup target add thumbv7em-none-eabihf
       - uses: Swatinem/rust-cache@v2
       # リリース版の番号を名乗るのは main だけ。ほかのブランチのビルドは、ファイル名（label）にも
@@ -77,7 +77,7 @@ jobs:
           python3 tools/elf2uf2.py target/thumbv7em-none-eabihf/release/fw-xiao-nrf \
             "fw-xiao-nrf-v${{ steps.version.outputs.label }}.uf2" \
             --hex vendor/s140_nrf52_7.3.0/s140_nrf52_7.3.0_softdevice.hex
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: fw-xiao-nrf-v${{ steps.version.outputs.label }}
           path: fw-xiao-nrf-v${{ steps.version.outputs.label }}.uf2
