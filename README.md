@@ -2,7 +2,35 @@
 
 BLE / USB の両対応を目指す HID デバイスのファームウェア（Rust + Embassy）。
 
-現在の状態: **ステップ 1**（XIAO nRF52840 で測った電池電圧の生の値を BLE で公開）
+現在の状態: XIAO nRF52840 版（**sh-controller-xiao の移植**）を実装中。ビルドは通るが、実機での確認はまだ
+
+- BLE キーボード（HID over GATT）。ペアリングは LE Secure Connections（Just Works）、相手 1 台を記憶
+- 設定データの形式・BLE の UUID は sh-controller-xiao と同じなので、今の sh-config から設定を書き込める
+- 電池電圧（ADC 生値）を独自サービスで公開（`web/battery-viewer.html` で確認）
+
+nrf-softdevice は LESC と Long Write に対応させた[フォーク](https://github.com/Kume/nrf-softdevice/tree/claude/awesome-tesla-lc00px)を使っている（ルートの `Cargo.toml` の `[patch]`）。
+
+## 起動モード
+
+起動時（リセット直後）に押しているボタンで動作が変わる。
+
+| 起動時に押すボタン | モード | BLE 名 |
+|---|---|---|
+| なし | 通常: BLE キーボード | `SH-CON2` |
+| D6 または D7（ボタン 0 / 1） | 設定: sh-config から設定を書き込む | `SH-CONF` |
+| D8（ボタン 2） | ペアリング: 記憶している相手を忘れてから通常モードで起動 | `SH-CON2` |
+
+- ペアリング済みの相手がいる間は、その相手からしか接続を受け付けない。別の PC・スマホにつなぎ替えるときはペアリングモードで起動する
+- 設定は保存だけされ、反映は次に通常モードで起動したとき（C++ 版と同じ）
+- 設定がない・壊れている場合は、ボタン 0〜2 = `a` / `b` / `c` で動く
+
+## ボタン番号
+
+| 番号 | 入力 |
+|---|---|
+| 0〜2 | 本体に直接つないだボタン D6 / D7 / D8（押すと GND に落ちる。内蔵プルアップ） |
+| 3〜9 | パッド基板（I2C アドレス 0x19、SDA = D4、SCL = D5）のボタン 0〜6 |
+| スティック 0 | パッド基板のスティック |
 
 BLE スタックはボードごとに別実装にする方針:
 
@@ -17,13 +45,30 @@ BLE スタックはボードごとに別実装にする方針:
 hid-device/
 ├── shared/            ボード非依存のロジック（no_std、ホストで cargo test 可）
 │   ├── adc.rs           ADC 生値 → 電圧 [mV] の変換
-│   └── uuid.rs          独自 GATT サービスの UUID（Web アプリと共通）
+│   ├── config.rs        設定データ（sh-config の形式）の解析
+│   ├── controller.rs    入力 → キー入力の変換（sh-controller-xiao の SHController の移植）
+│   ├── params.rs        処理ロジックの調整用パラメータ（ファームウェアは既定値のみ使う）
+│   ├── imu.rs           ジャイロ生値の単位換算（実機と再生ツールで共通）
+│   ├── rotation.rs      回転入力をキーの回数に変える計算
+│   ├── pad.rs           パッド基板の I2C パケットの解析
+│   ├── kv_store.rs      フラッシュのキー・値ストア（sequential-storage）。他のファームの残りデータは起動時に消す
+│   └── uuid.rs          GATT サービスの UUID（Web アプリと共通）
 ├── fw-xiao-nrf/       XIAO nRF52840 用ファームウェア
-│   ├── main.rs          初期化、SoftDevice の起動
+│   ├── main.rs          初期化、起動モードの判定
 │   ├── battery.rs       SAADC による電池電圧の測定（XIAO 固有）
-│   ├── ble.rs           GATT 定義とアドバタイズ（nrf-softdevice）
+│   ├── ble.rs           SoftDevice の設定、共通の GATT サービス
+│   ├── hid.rs           HID over GATT（キーボード）
+│   ├── keyboard.rs      通常モード: 入力処理タスク、アドバタイズと接続
+│   ├── bond.rs          ペアリング（LESC の鍵交換）とペアリング情報の保存
+│   ├── config_mode.rs   設定モード: 設定の受信（Long Write の組み立て）と保存
+│   ├── storage.rs       設定とペアリング情報の保存（保存場所とキーの定義）
+│   ├── input.rs         ボタンとパッド基板の読み取り
+│   ├── imu.rs           Sense の IMU（LSM6DS3TR-C）のジャイロ読み取り
 │   ├── led.rs           RGB LED による状態表示
 │   └── memory.x         フラッシュ配置（出荷時のブートローダー + S140 構成のまま、設定保存領域つき）
+├── sim/               録画した入力を shared のロジックで再生する（ホスト用。スナップショットテストつき）
+├── sim-wasm/          sim を WebAssembly にして JS から呼べるようにする（sh-config のデバッグページ用）
+├── recordings/        入力の録画（*.shrec.json）。形式は recordings/README.md
 ├── web/
 │   └── battery-viewer.html   Web Bluetooth で値を確認するページ
 ├── vendor/s140_nrf52_7.3.0/   SoftDevice S140 の HEX とライセンス
@@ -54,7 +99,7 @@ python3 tools/elf2uf2.py target/thumbv7em-none-eabihf/release/fw-xiao-nrf fw-xia
     --hex vendor/s140_nrf52_7.3.0/s140_nrf52_7.3.0_softdevice.hex
 ```
 
-CI（GitHub Actions）でも push のたびに同じ UF2 が作られ、Actions の実行結果の Artifacts から取れる。
+CI（GitHub Actions）でも push のたびに UF2 が作られ、Actions の実行結果の Artifacts から取れる。
 
 XIAO のリセットボタンを素早く 2 回押すと USB ドライブが現れるので、`fw-xiao-nrf-v<バージョン>.uf2` をコピーする。
 コピーが終わると自動で再起動する。
@@ -85,8 +130,15 @@ probe-rs download --chip nRF52840_xxAA --binary-format hex vendor/s140_nrf52_7.3
 
 バージョンはルートの `Cargo.toml` の `[workspace.package] version` で一元管理する（0.0.1 から開始）。
 
-- CI が作る UF2 のファイル名に入る（`fw-xiao-nrf-v0.0.2.uf2`）
-- 起動時のログにも出る（`boot: fw-xiao-nrf v0.0.2`）
+- UF2 のファイル名、起動時のログ（`boot: fw-xiao-nrf v0.0.3`）、BLE の Firmware Revision に入る
+- 番号だけの `0.0.3` を名乗るのは、main の CI ビルドだけ。ほかのビルドは次のように見分けられる
+
+  | ビルド | UF2 のファイル名 | ログと Firmware Revision |
+  |---|---|---|
+  | main の CI | `fw-xiao-nrf-v0.0.3.uf2` | `0.0.3` |
+  | ほかのブランチの CI | `fw-xiao-nrf-v0.0.3-<ブランチ名>-<ハッシュ>.uf2` | `0.0.3-dev+<ハッシュ>` |
+  | 手元 | 自分で付ける | `0.0.3-dev` |
+
 - 上げるタイミング: 当面は更新のたびにパッチバージョン（末尾）を 1 つ上げる
 - BLE の Device Information Service（Firmware Revision）でも公開しているので、nRF Connect や Web ページで書き込み済みのバージョンを確認できる
 
@@ -95,8 +147,11 @@ probe-rs download --chip nRF52840_xxAA --binary-format hex vendor/s140_nrf52_7.3
 | 状態 | パターン |
 |---|---|
 | 起動直後 | 赤 → 緑 → 青 を順に 1 回ずつ点灯 |
-| 接続待ち（アドバタイズ中） | 青を短く 1 回点滅、1 秒周期 |
+| 接続待ち（ペアリング済みの相手を待つ） | 青を短く 1 回点滅、1 秒周期 |
+| ペアリング待ち（相手を記憶していない） | 青を短く 2 回点滅、1 秒周期 |
 | 接続中 | 緑を短く 2 回点滅、3 秒周期 |
+| 設定モードで接続待ち | 紫を短く 1 回点滅、1 秒周期 |
+| 設定モードで接続中 | 紫を長めに 1 回点灯、2 秒周期 |
 | 異常停止（panic） | 赤が速く点滅し続ける |
 
 充電 LED（赤、USB 端子の横）は充電 IC が直接点灯させるもので、ファームウェアとは関係ない。
@@ -105,16 +160,29 @@ probe-rs download --chip nRF52840_xxAA --binary-format hex vendor/s140_nrf52_7.3
 
 - `web/battery-viewer.html` を Chrome / Edge で開いて「接続」を押す
   （ファイルを直接開いて動かない場合は `python3 -m http.server` で localhost から開く）
-- またはスマホの **nRF Connect** アプリで `XIAO-HID` に接続
+- またはスマホの **nRF Connect** アプリで `SH-CON2`（設定モードなら `SH-CONF`）に接続
 
 | サービス | キャラクタリスティック | 形式 |
 |---|---|---|
-| Device Information (0x180A) | Model Number (0x2A24) | 文字列（`XIAO nRF52840`） |
-| 〃 | Firmware Revision (0x2A26) | 文字列（例: `0.0.2`） |
+| Device Information (0x180A) | Model Number (0x2A24) | 文字列（`SH-CONTROLLER-NRF52 (XIAO nRF52840)`） |
+| 〃 | Firmware Revision (0x2A26) | 文字列（例: `0.0.3`） |
 | Device Status `bf1d0100-…` | ADC 電圧 `bf1d0101-…` | u16 LE [mV]（測定端子の電圧） |
 | 〃 | ADC 生値 `bf1d0102-…` | i16 LE（12bit、フルスケール 3.6V） |
 
 測定端子は A0（P0.02）。
+
+## 入力の録画と再生（ロジック検討用）
+
+ジャイロやスティックの処理を変えたときの影響を、録画した入力で確かめるための仕組み。
+ファームウェアと同じ `shared` のコードを、ホスト（`cargo test`）とブラウザ（WASM）で動かす。
+
+- `cargo test` で `recordings/*.shrec.json` をすべて再生し、出たキーを `sim/tests/snapshots/` と比べる。
+  ロジックを変えて結果が変わるとテストが失敗するので、`cargo insta review` で録画ごとの差分を見て承認する
+  （`cargo install cargo-insta` が必要）
+- 合成録画は `cargo run -p sim --example make_synthetic_recordings` で作り直せる
+- WASM: `wasm-pack build sim-wasm --target web --release` → `sim-wasm/pkg/`。CI の Artifacts にもある
+
+実機からの録画（設定モードの Debug Stream、自分用ビルドのみ）と sh-config のデバッグページはまだ無い。
 
 ## ハードウェアメモ（XIAO nRF52840）
 
@@ -130,10 +198,11 @@ probe-rs download --chip nRF52840_xxAA --binary-format hex vendor/s140_nrf52_7.3
 
 1. ✅ XIAO nRF52840: 電池電圧（ADC 生値）を BLE で公開
    - 電源構成が決まったら、乾電池用の残量換算と標準 Battery Service を追加
-2. 設定の保存（`sequential-storage` で memory.x の `__config_storage_*` 領域に書く。
-   nRF では SoftDevice 経由で書く `nrf_softdevice::Flash` を使う）
-3. BLE の Config サービス（Write で設定を受け取る）+ Web アプリ
-4. BLE HID（HID over GATT）。ペアリング / ボンディング情報の保存
-   （nrf-softdevice の `ble_keyboard_peripheral_builder` サンプルが参考になる）
-5. Pico W（cyw43 + TrouBLE）対応。BLE 部分は別実装、`shared` のロジックとプロトコル定義を共有
-6. USB HID（XIAO RP2040 / Pico）+ 設定用の Vendor レポート + WebHID
+2. sh-controller-xiao の移植（ビルドのみ確認、実機確認待ち）
+   - ✅ 設定データの解析・キー変換ロジック（`shared`、ホストでテスト済み）
+   - ✅ 設定の保存と設定モード（sh-config から書き込み）
+   - ✅ BLE HID キーボード、LESC ペアリング、ペアリング情報の保存
+   - ✅ XIAO nRF52840 Sense の IMU（ジャイロ）による回転入力（回転ボタン）。ジェスチャーは C++ 版でも未実装
+3. sh-config と合わせた機能追加
+4. Pico W（cyw43 + TrouBLE）対応。BLE 部分は別実装、`shared` のロジックとプロトコル定義を共有
+5. USB HID（XIAO RP2040 / Pico、sh-controller-xiao-rp2040 の移植）+ 設定用の Vendor レポート + WebHID

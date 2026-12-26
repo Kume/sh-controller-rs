@@ -1,18 +1,47 @@
 name: CI
 
+# どのブランチへの push でも走らせる（作業ブランチでも PR を作らずに結果を見られるように）。
+# pull_request も併記すると同じコミットで 2 回走るので外している。
+# Actions タブから手動でも実行できるよう workflow_dispatch を付ける。
 on:
   push:
-    branches: [main]
-  pull_request:
+  workflow_dispatch:
+
+# 同じブランチに続けて push したら、古い実行は取り消す（main は各コミットの UF2 を残したいので取り消さない）
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 
 jobs:
-  # ボード非依存のロジックをホスト上でテスト
+  # ボード非依存のロジックと、録画の再生（スナップショットテスト）をホスト上でテスト。
+  # スナップショットが変わっていたら失敗する（CI では insta は .snap を書き換えない）
   test-shared:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
       - uses: Swatinem/rust-cache@v2
       - run: cargo test
+
+  # 処理ロジックの WASM（sh-config のデバッグページ用）をビルドし、成果物として保存
+  build-sim-wasm:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: rustup target add wasm32-unknown-unknown
+      - uses: Swatinem/rust-cache@v2
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: wasm-pack
+      - name: Build
+        run: wasm-pack build sim-wasm --target web --release
+      - uses: actions/upload-artifact@v4
+        with:
+          name: sim-wasm
+          path: |
+            sim-wasm/pkg/*.js
+            sim-wasm/pkg/*.ts
+            sim-wasm/pkg/*.wasm
+            sim-wasm/pkg/package.json
 
   # XIAO nRF52840 用ファームウェアをビルドし、S140 同梱の UF2 を成果物として保存
   build-xiao-nrf:
@@ -21,21 +50,34 @@ jobs:
       - uses: actions/checkout@v4
       - run: rustup target add thumbv7em-none-eabihf
       - uses: Swatinem/rust-cache@v2
-      - name: Build
-        working-directory: fw-xiao-nrf
-        run: cargo build --release
-      - name: Read version
+      # リリース版の番号を名乗るのは main だけ。ほかのブランチのビルドは、ファイル名（label）にも
+      # ファームウェア内のバージョン（version）にも、開発版とわかる印と commit のハッシュを付ける
+      - name: Decide version
         id: version
         run: |
           v=$(cargo metadata --no-deps --format-version 1 \
             | python3 -c 'import sys, json; print(next(p["version"] for p in json.load(sys.stdin)["packages"] if p["name"] == "fw-xiao-nrf"))')
+          if [ "$GITHUB_REF" = refs/heads/main ]; then
+            label=$v
+          else
+            hash=${GITHUB_SHA:0:7}
+            branch=$(printf %s "$GITHUB_REF_NAME" | tr -c 'A-Za-z0-9._-' '-')
+            label=$v-$branch-$hash
+            v=$v-dev+$hash
+          fi
           echo "version=$v" >> "$GITHUB_OUTPUT"
+          echo "label=$label" >> "$GITHUB_OUTPUT"
+      - name: Build
+        working-directory: fw-xiao-nrf
+        env:
+          FW_VERSION: ${{ steps.version.outputs.version }}
+        run: cargo build --release
       - name: Make UF2
         run: |
           python3 tools/elf2uf2.py target/thumbv7em-none-eabihf/release/fw-xiao-nrf \
-            fw-xiao-nrf-v${{ steps.version.outputs.version }}.uf2 \
+            "fw-xiao-nrf-v${{ steps.version.outputs.label }}.uf2" \
             --hex vendor/s140_nrf52_7.3.0/s140_nrf52_7.3.0_softdevice.hex
       - uses: actions/upload-artifact@v4
         with:
-          name: fw-xiao-nrf-v${{ steps.version.outputs.version }}
-          path: fw-xiao-nrf-v${{ steps.version.outputs.version }}.uf2
+          name: fw-xiao-nrf-v${{ steps.version.outputs.label }}
+          path: fw-xiao-nrf-v${{ steps.version.outputs.label }}.uf2

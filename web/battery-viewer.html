@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>XIAO-HID Battery Viewer</title>
+<title>SH-CONTROLLER Battery Viewer</title>
 <style>
   :root { color-scheme: light dark; --accent: #2f6fde; }
   body { font-family: system-ui, sans-serif; max-width: 34rem; margin: 2rem auto; padding: 0 1rem; line-height: 1.5; }
@@ -22,7 +22,7 @@
 </style>
 </head>
 <body>
-<h1>XIAO-HID Battery Viewer</h1>
+<h1>SH-CONTROLLER Battery Viewer</h1>
 <p class="sub">Chrome / Edge（Web Bluetooth 対応ブラウザ）で開いてください。</p>
 
 <button id="connect">接続</button>
@@ -66,7 +66,7 @@ async function connect() {
   }
   try {
     device = await navigator.bluetooth.requestDevice({
-      filters: [{ namePrefix: "XIAO-HID" }],
+      filters: [{ namePrefix: "SH-CON" }, { namePrefix: "XIAO-HID" }],
       optionalServices: ["device_information", DEVICE_STATUS_SERVICE],
     });
     device.addEventListener("gattserverdisconnected", onDisconnected);

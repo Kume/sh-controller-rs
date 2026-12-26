@@ -4,7 +4,7 @@ version.workspace = true
 edition.workspace = true
 
 [dependencies]
-shared = { path = "../shared" }
+shared = { path = "../shared", features = ["defmt"] }
 
 embassy-executor = { version = "0.10", features = ["platform-cortex-m", "executor-thread", "defmt"] }
 embassy-time = { version = "0.5", features = ["defmt", "defmt-timestamp-uptime"] }
@@ -20,6 +20,7 @@ nrf-softdevice = { git = "https://github.com/embassy-rs/nrf-softdevice.git", rev
     "s140",
     "ble-peripheral",
     "ble-gatt-server",
+    "ble-sec-lesc",
     "critical-section-impl",
 ] }
 
@@ -29,3 +30,6 @@ cortex-m = "0.7"
 cortex-m-rt = "0.7"
 static_cell = "2"
 heapless = "0.9"
+# LE Secure Connections の鍵交換（P-256 ECDH）
+p256 = { version = "0.13", default-features = false, features = ["arithmetic", "ecdh"] }
+rand_core = "0.6"

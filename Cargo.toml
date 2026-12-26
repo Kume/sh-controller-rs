@@ -1,13 +1,13 @@
 [workspace]
 resolver = "3"
-members = ["shared", "fw-xiao-nrf"]
-# ルートで `cargo test` したときはホストで動く shared だけを対象にする
-default-members = ["shared"]
+members = ["shared", "fw-xiao-nrf", "sim", "sim-wasm"]
+# ルートで `cargo test` したときはホストで動くものだけを対象にする（sim は録画のスナップショットテストを含む）
+default-members = ["shared", "sim"]
 
 # ファームウェアのバージョン（全 crate 共通）。リリースのたびにここを上げる。
 # CI が作る UF2 のファイル名にもこの値が入る（例: fw-xiao-nrf-v0.0.1.uf2）
 [workspace.package]
-version = "0.0.2"
+version = "0.0.3"
 edition = "2024"
 
 [profile.release]
@@ -18,3 +18,9 @@ opt-level = "s"
 
 [profile.dev]
 opt-level = 1      # 組み込みでは opt-level=0 だと遅すぎ・大きすぎになりがち
+
+# nrf-softdevice はフォークに差し替えている（LE Secure Connections 対応と、Long Write の受け付け）。
+# 変更内容: https://github.com/Kume/nrf-softdevice/tree/claude/awesome-tesla-lc00px
+# 本家に取り込まれたら、この [patch] を消して fw-xiao-nrf/Cargo.toml の rev を上げる。
+[patch."https://github.com/embassy-rs/nrf-softdevice.git"]
+nrf-softdevice = { git = "https://github.com/Kume/nrf-softdevice.git", rev = "6aff45005f5a8e63f6f481a521169406372d1e6b" }

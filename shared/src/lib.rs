@@ -2,9 +2,14 @@
 //!
 //! - HAL（embassy-nrf / embassy-rp など）には依存しない
 //! - `no_std` だが、`cargo test` ではホスト PC 上で std 付きでテストできる
-//!
-//! 今後ここに「設定データの構造とシリアライズ」「設定コマンドのプロトコル」などを足していく。
 #![cfg_attr(not(test), no_std)]
 
 pub mod adc;
+pub mod config;
+pub mod controller;
+pub mod imu;
+pub mod kv_store;
+pub mod pad;
+pub mod params;
+pub mod rotation;
 pub mod uuid;

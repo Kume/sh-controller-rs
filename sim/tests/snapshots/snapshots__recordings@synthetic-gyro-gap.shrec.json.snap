@@ -1,0 +1,25 @@
+---
+source: sim/tests/snapshots.rs
+expression: "sim::snapshot::render(&rec, &options, &result)"
+input_file: recordings/synthetic-gyro-gap.shrec.json
+---
+# title: 取りこぼし 5 tick（ジャイロ回転の途中）
+# config: AQAFAAAB/wMTCAAgAC0uAR0AYEEgLzABQFIABABAAAUAAQYCAwABIIABAgMEBQYHCAA=
+# samples: 147 ticks: 152
+  -------  seq=12     mark    Z を押す
+  -------  seq=18     mark    x を 4 段分回す（z にも少し漏れる）
+    0.550s seq=33     press   Minus
+    0.550s seq=33     release
+    0.650s seq=39     press   Minus
+    0.650s seq=39     release
+    0.734s seq=44     press   Minus
+    0.734s seq=44     release
+  -------  seq=68     mark    x を 2 段分戻す
+    1.350s seq=81     press   Equal
+    1.350s seq=81     release
+    1.500s seq=90     press   Equal
+    1.500s seq=90     release
+  -------  seq=106    mark    ロック中に z を大きく回す（何も出ない想定）
+  -------  seq=142    mark    Z を離す
+# summary: 5 presses (Equal x2, Minus x3)
+# gap: 5 ticks missing after seq=29

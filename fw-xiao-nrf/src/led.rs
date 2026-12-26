@@ -6,7 +6,10 @@
 //! |----------------|--------------------------------------------|
 //! | 起動直後        | 赤 → 緑 → 青 を順に 1 回ずつ点灯             |
 //! | 接続待ち        | 青を短く 1 回点滅、1 秒周期                  |
+//! | ペアリング待ち  | 青を短く 2 回点滅、1 秒周期                  |
 //! | 接続中          | 緑を短く 2 回点滅、3 秒周期                  |
+//! | 設定モード待ち  | 紫（赤＋青）を短く 1 回点滅、1 秒周期        |
+//! | 設定モード接続中| 紫を長めに 1 回点灯、2 秒周期                |
 //! | 異常停止(panic) | 赤が速く点滅し続ける                         |
 //!
 //! 点灯時間を短くしているのは消費電流を抑えるため（LED は 1 個あたり数 mA 流れる）。
@@ -23,8 +26,14 @@ use embassy_time::{Duration, Timer};
 pub enum LedState {
     /// 接続待ち（アドバタイズ中）
     Advertising,
+    /// ペアリングできる状態で接続待ち（ペアリング済みの相手がいない）
+    Pairing,
     /// セントラル（PC・スマホ）と接続中
     Connected,
+    /// 設定モードで接続待ち
+    ConfigAdvertising,
+    /// 設定モードで接続中
+    ConfigConnected,
 }
 
 static STATE: Watch<CriticalSectionRawMutex, LedState, 1> = Watch::new();
@@ -39,13 +48,18 @@ enum Color {
     Red,
     Green,
     Blue,
+    /// 赤 + 青
+    Magenta,
 }
 
 /// 点滅パターンの 1 ステップ: (色, 点灯時間 ms, 消灯時間 ms)
 type Step = (Color, u64, u64);
 
 const ADVERTISING: &[Step] = &[(Color::Blue, 40, 960)];
+const PAIRING: &[Step] = &[(Color::Blue, 40, 160), (Color::Blue, 40, 760)];
 const CONNECTED: &[Step] = &[(Color::Green, 40, 160), (Color::Green, 40, 2760)];
+const CONFIG_ADVERTISING: &[Step] = &[(Color::Magenta, 40, 960)];
+const CONFIG_CONNECTED: &[Step] = &[(Color::Magenta, 300, 1700)];
 
 pub struct Leds {
     red: Output<'static>,
@@ -69,6 +83,10 @@ impl Leds {
             Color::Red => self.red.set_low(),
             Color::Green => self.green.set_low(),
             Color::Blue => self.blue.set_low(),
+            Color::Magenta => {
+                self.red.set_low();
+                self.blue.set_low();
+            }
         }
     }
 
@@ -94,7 +112,10 @@ pub async fn led_task(mut leds: Leds) -> ! {
     loop {
         let pattern = match state {
             LedState::Advertising => ADVERTISING,
+            LedState::Pairing => PAIRING,
             LedState::Connected => CONNECTED,
+            LedState::ConfigAdvertising => CONFIG_ADVERTISING,
+            LedState::ConfigConnected => CONFIG_CONNECTED,
         };
         // パターンを 1 周流す。途中で状態が変わったらすぐに新しいパターンへ切り替える
         if let Some(new_state) = play(&mut leds, pattern, &mut rx).await {
