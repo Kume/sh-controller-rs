@@ -130,8 +130,8 @@ probe-rs download --chip nRF52840_xxAA --binary-format hex vendor/s140_nrf52_7.3
 
 バージョンはルートの `Cargo.toml` の `[workspace.package] version` で一元管理する（0.0.1 から開始）。
 
-- CI が作る UF2 のファイル名に入る（`fw-xiao-nrf-v0.0.2.uf2`）
-- 起動時のログにも出る（`boot: fw-xiao-nrf v0.0.2`）
+- CI が作る UF2 のファイル名に入る（`fw-xiao-nrf-v0.0.3.uf2`）
+- 起動時のログにも出る（`boot: fw-xiao-nrf v0.0.3`）
 - 上げるタイミング: 当面は更新のたびにパッチバージョン（末尾）を 1 つ上げる
 - BLE の Device Information Service（Firmware Revision）でも公開しているので、nRF Connect や Web ページで書き込み済みのバージョンを確認できる
 
@@ -158,7 +158,7 @@ probe-rs download --chip nRF52840_xxAA --binary-format hex vendor/s140_nrf52_7.3
 | サービス | キャラクタリスティック | 形式 |
 |---|---|---|
 | Device Information (0x180A) | Model Number (0x2A24) | 文字列（`SH-CONTROLLER-NRF52 (XIAO nRF52840)`） |
-| 〃 | Firmware Revision (0x2A26) | 文字列（例: `0.0.2`） |
+| 〃 | Firmware Revision (0x2A26) | 文字列（例: `0.0.3`） |
 | Device Status `bf1d0100-…` | ADC 電圧 `bf1d0101-…` | u16 LE [mV]（測定端子の電圧） |
 | 〃 | ADC 生値 `bf1d0102-…` | i16 LE（12bit、フルスケール 3.6V） |
 
