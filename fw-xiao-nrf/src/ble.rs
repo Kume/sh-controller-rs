@@ -13,7 +13,8 @@ use shared::uuid::{self, str_eq};
 
 use crate::battery::{READING, Reading};
 
-pub const FIRMWARE_VERSION: &str = env!("CARGO_PKG_VERSION");
+/// build.rs が決める。main の CI ビルドだけ `0.0.3` の形で、それ以外は `-dev` が付く
+pub const FIRMWARE_VERSION: &str = env!("FW_VERSION");
 const MANUFACTURER: &str = "FUZZILIA";
 const MODEL_NUMBER: &str = "SH-CONTROLLER-NRF52 (XIAO nRF52840)";
 

@@ -92,7 +92,7 @@ async fn main(spawner: Spawner) {
     let mut config = embassy_nrf::config::Config::default();
     config.time_interrupt_priority = Priority::P2;
     let p = embassy_nrf::init(config);
-    info!("boot: fw-xiao-nrf v{}", env!("CARGO_PKG_VERSION"));
+    info!("boot: fw-xiao-nrf v{}", ble::FIRMWARE_VERSION);
 
     // ---- LED ----
     spawner.spawn(unwrap!(led::led_task(led::Leds::new(p.P0_26, p.P0_30, p.P0_06))));

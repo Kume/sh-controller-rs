@@ -99,7 +99,7 @@ python3 tools/elf2uf2.py target/thumbv7em-none-eabihf/release/fw-xiao-nrf fw-xia
     --hex vendor/s140_nrf52_7.3.0/s140_nrf52_7.3.0_softdevice.hex
 ```
 
-CI（GitHub Actions）でも push のたびに同じ UF2 が作られ、Actions の実行結果の Artifacts から取れる。
+CI（GitHub Actions）でも push のたびに UF2 が作られ、Actions の実行結果の Artifacts から取れる。
 
 XIAO のリセットボタンを素早く 2 回押すと USB ドライブが現れるので、`fw-xiao-nrf-v<バージョン>.uf2` をコピーする。
 コピーが終わると自動で再起動する。
@@ -130,8 +130,15 @@ probe-rs download --chip nRF52840_xxAA --binary-format hex vendor/s140_nrf52_7.3
 
 バージョンはルートの `Cargo.toml` の `[workspace.package] version` で一元管理する（0.0.1 から開始）。
 
-- CI が作る UF2 のファイル名に入る（`fw-xiao-nrf-v0.0.3.uf2`）
-- 起動時のログにも出る（`boot: fw-xiao-nrf v0.0.3`）
+- UF2 のファイル名、起動時のログ（`boot: fw-xiao-nrf v0.0.3`）、BLE の Firmware Revision に入る
+- 番号だけの `0.0.3` を名乗るのは、main の CI ビルドだけ。ほかのビルドは次のように見分けられる
+
+  | ビルド | UF2 のファイル名 | ログと Firmware Revision |
+  |---|---|---|
+  | main の CI | `fw-xiao-nrf-v0.0.3.uf2` | `0.0.3` |
+  | ほかのブランチの CI | `fw-xiao-nrf-v0.0.3-<ブランチ名>-<ハッシュ>.uf2` | `0.0.3-dev+<ハッシュ>` |
+  | 手元 | 自分で付ける | `0.0.3-dev` |
+
 - 上げるタイミング: 当面は更新のたびにパッチバージョン（末尾）を 1 つ上げる
 - BLE の Device Information Service（Firmware Revision）でも公開しているので、nRF Connect や Web ページで書き込み済みのバージョンを確認できる
 
