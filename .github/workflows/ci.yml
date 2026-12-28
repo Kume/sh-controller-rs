@@ -81,3 +81,40 @@ jobs:
         with:
           name: fw-xiao-nrf-v${{ steps.version.outputs.label }}
           path: fw-xiao-nrf-v${{ steps.version.outputs.label }}.uf2
+
+  # XIAO RP2040 用ファームウェアをビルドし、UF2 を成果物として保存
+  build-xiao-rp2040:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - run: rustup target add thumbv6m-none-eabi
+      - uses: Swatinem/rust-cache@v2
+      # バージョンの付け方は build-xiao-nrf と同じ
+      - name: Decide version
+        id: version
+        run: |
+          v=$(cargo metadata --no-deps --format-version 1 \
+            | python3 -c 'import sys, json; print(next(p["version"] for p in json.load(sys.stdin)["packages"] if p["name"] == "fw-xiao-rp2040"))')
+          if [ "$GITHUB_REF" = refs/heads/main ]; then
+            label=$v
+          else
+            hash=${GITHUB_SHA:0:7}
+            branch=$(printf %s "$GITHUB_REF_NAME" | tr -c 'A-Za-z0-9._-' '-')
+            label=$v-$branch-$hash
+            v=$v-dev+$hash
+          fi
+          echo "version=$v" >> "$GITHUB_OUTPUT"
+          echo "label=$label" >> "$GITHUB_OUTPUT"
+      - name: Build
+        working-directory: fw-xiao-rp2040
+        env:
+          FW_VERSION: ${{ steps.version.outputs.version }}
+        run: cargo build --release
+      - name: Make UF2
+        run: |
+          python3 tools/elf2uf2.py target/thumbv6m-none-eabi/release/fw-xiao-rp2040 \
+            "fw-xiao-rp2040-v${{ steps.version.outputs.label }}.uf2" --family rp2040
+      - uses: actions/upload-artifact@v7
+        with:
+          name: fw-xiao-rp2040-v${{ steps.version.outputs.label }}
+          path: fw-xiao-rp2040-v${{ steps.version.outputs.label }}.uf2
