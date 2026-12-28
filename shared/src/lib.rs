@@ -6,7 +6,10 @@
 
 pub mod adc;
 pub mod config;
+pub mod config_dump;
+pub mod config_image;
 pub mod controller;
+pub mod hid_config;
 pub mod imu;
 pub mod kv_store;
 pub mod pad;

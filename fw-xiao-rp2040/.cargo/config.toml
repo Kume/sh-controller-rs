@@ -1,0 +1,10 @@
+[target.'cfg(all(target_arch = "arm", target_os = "none"))']
+# SWD デバッガ（Raspberry Pi Debug Probe など）を XIAO の裏面の SWD パッドにつないでいるとき:
+#   cargo run --release  で書き込み + defmt ログ表示
+runner = "probe-rs run --chip RP2040"
+
+[build]
+target = "thumbv6m-none-eabi" # Cortex-M0+（FPU なし）
+
+[env]
+DEFMT_LOG = "info"

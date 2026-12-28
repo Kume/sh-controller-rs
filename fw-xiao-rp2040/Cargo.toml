@@ -1,0 +1,26 @@
+[package]
+name = "fw-xiao-rp2040"
+version.workspace = true
+edition.workspace = true
+
+[dependencies]
+shared = { path = "../shared", features = ["defmt"] }
+
+embassy-executor = { version = "0.10", features = ["platform-cortex-m", "executor-thread", "defmt"] }
+embassy-time = { version = "0.5", features = ["defmt", "defmt-timestamp-uptime"] }
+# boot2-w25q080: XIAO RP2040 のフラッシュ用の 2 段目ブートローダー（pico-sdk のボード定義と同じ）
+embassy-rp = { version = "0.10", features = ["rp2040", "defmt", "time-driver", "critical-section-impl", "boot2-w25q080"] }
+# embassy-rp 0.10 が使う embassy-usb-driver 0.2 に合うのは embassy-usb 0.6（0.7 は driver 0.3 向け）
+embassy-usb = { version = "0.6", default-features = false, features = ["defmt"] }
+embassy-futures = "0.1"
+embassy-sync = { version = "0.8", features = ["defmt"] }
+
+defmt = "1.0"
+defmt-rtt = "1.0"
+cortex-m = "0.7"
+cortex-m-rt = "0.7"
+static_cell = "2"
+heapless = "0.9"
+# Cortex-M0+ には不可分な compare-and-swap 命令が無いので、static_cell などが使うアトミック操作を
+# 割り込み禁止（critical-section）で代わりに行う
+portable-atomic = { version = "1", features = ["critical-section"] }
