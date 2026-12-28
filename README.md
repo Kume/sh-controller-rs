@@ -8,7 +8,7 @@ BLE / USB の両対応を目指す HID デバイスのファームウェア（Ru
 - 設定データの形式・BLE の UUID は sh-controller-xiao と同じなので、今の sh-config から設定を書き込める
 - 電池電圧（ADC 生値）を独自サービスで公開（`web/battery-viewer.html` で確認）
 
-XIAO RP2040 版（**sh-controller-xiao-rp2040 の移植**、USB キーボード）も追加した。ビルドは通るが、実機での確認はまだ。
+XIAO RP2040 版（**sh-controller-xiao-rp2040 の移植**、USB キーボード）も追加した。基本動作（キー入力、sh-config からの設定書き込み）は実機で確認済み。
 設定用の HID レポート・設定の保存場所と形式は C++ 版と同じで、C++ 版で書き込んだ設定もそのまま使える。
 USB の構成は C++ 版から変えている。詳しくは「[XIAO RP2040 版](#xiao-rp2040-版)」。
 
@@ -147,14 +147,14 @@ probe-rs download --chip nRF52840_xxAA --binary-format hex vendor/s140_nrf52_7.3
 
 バージョンはルートの `Cargo.toml` の `[workspace.package] version` で一元管理する（0.0.1 から開始）。
 
-- UF2 のファイル名、起動時のログ（`boot: fw-xiao-nrf v0.0.7`）、BLE の Firmware Revision に入る
-- 番号だけの `0.0.7` を名乗るのは、main の CI ビルドだけ。ほかのビルドは次のように見分けられる
+- UF2 のファイル名、起動時のログ（`boot: fw-xiao-nrf v0.0.8`）、BLE の Firmware Revision に入る
+- 番号だけの `0.0.8` を名乗るのは、main の CI ビルドだけ。ほかのビルドは次のように見分けられる
 
   | ビルド | UF2 のファイル名 | ログと Firmware Revision |
   |---|---|---|
-  | main の CI | `fw-xiao-nrf-v0.0.7.uf2` | `0.0.7` |
-  | ほかのブランチの CI | `fw-xiao-nrf-v0.0.7-<ブランチ名>-<ハッシュ>.uf2` | `0.0.7-dev+<ハッシュ>` |
-  | 手元 | 自分で付ける | `0.0.7-dev` |
+  | main の CI | `fw-xiao-nrf-v0.0.8.uf2` | `0.0.8` |
+  | ほかのブランチの CI | `fw-xiao-nrf-v0.0.8-<ブランチ名>-<ハッシュ>.uf2` | `0.0.8-dev+<ハッシュ>` |
+  | 手元 | 自分で付ける | `0.0.8-dev` |
 
 - 上げるタイミング: 当面は更新のたびにパッチバージョン（末尾）を 1 つ上げる
 - BLE の Device Information Service（Firmware Revision）でも公開しているので、nRF Connect や Web ページで書き込み済みのバージョンを確認できる
@@ -182,7 +182,7 @@ probe-rs download --chip nRF52840_xxAA --binary-format hex vendor/s140_nrf52_7.3
 | サービス | キャラクタリスティック | 形式 |
 |---|---|---|
 | Device Information (0x180A) | Model Number (0x2A24) | 文字列（`SH-CONTROLLER-NRF52 (XIAO nRF52840)`） |
-| 〃 | Firmware Revision (0x2A26) | 文字列（例: `0.0.7`） |
+| 〃 | Firmware Revision (0x2A26) | 文字列（例: `0.0.8`） |
 | Device Status `bf1d0100-…` | ADC 電圧 `bf1d0101-…` | u16 LE [mV]（測定端子の電圧） |
 | 〃 | ADC 生値 `bf1d0102-…` | i16 LE（12bit、フルスケール 3.6V） |
 
@@ -232,7 +232,8 @@ C++ 版と同じにしているもの（既存の sh-config と利用者の設�
 C++ 版から変えたもの:
 
 - USB の HID インターフェースを 2 つに分けた（0: Boot キーボード、1: 設定用）。C++ 版は 1 つに同居していた。
-  bcdDevice は 0x0100 → 0x0200。iPad で認識されない問題の対策の試験で、今の sh-config から書き込めるかは実機で未確認
+  1 つに同居した構成では iPad でキーボードとして使えなかった（実機で確認）。分けた構成は iPad と Windows で入力でき、
+  sh-config からの書き込みもできる（実機で確認）。bcdDevice は 0x0100 → 0x0200
 - 240 バイトを超える設定も保存できる（C++ 版は 256 バイトのページ 1 枚しか書いていなかった）
 - 壊れた設定データ（知らないブロック、途中で切れたデータ）は書き込みを断る（InvalidSetting とエラーコードを返す）
 
@@ -260,4 +261,4 @@ LED: C++ 版と同じく、本体の RGB LED は起動時に消してそのま�
    - ✅ XIAO nRF52840 Sense の IMU（ジャイロ）による回転入力（回転ボタン）。ジェスチャーは C++ 版でも未実装
 3. sh-config と合わせた機能追加
 4. Pico W（cyw43 + TrouBLE）対応。BLE 部分は別実装、`shared` のロジックとプロトコル定義を共有
-5. USB HID（XIAO RP2040、sh-controller-xiao-rp2040 の移植）+ 設定用の Vendor レポート + WebHID（ビルドのみ確認、実機確認待ち）
+5. USB HID（XIAO RP2040、sh-controller-xiao-rp2040 の移植）+ 設定用の Vendor レポート + WebHID（基本動作は実機で確認済み）
