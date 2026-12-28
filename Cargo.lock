@@ -937,7 +937,7 @@ dependencies = [
 
 [[package]]
 name = "fw-xiao-nrf"
-version = "0.0.6"
+version = "0.0.7"
 dependencies = [
  "cortex-m",
  "cortex-m-rt",
@@ -958,7 +958,7 @@ dependencies = [
 
 [[package]]
 name = "fw-xiao-rp2040"
-version = "0.0.6"
+version = "0.0.7"
 dependencies = [
  "cortex-m",
  "cortex-m-rt",
@@ -1808,7 +1808,7 @@ dependencies = [
 
 [[package]]
 name = "shared"
-version = "0.0.6"
+version = "0.0.7"
 dependencies = [
  "defmt",
  "embassy-futures",
@@ -1820,7 +1820,7 @@ dependencies = [
 
 [[package]]
 name = "sim"
-version = "0.0.6"
+version = "0.0.7"
 dependencies = [
  "base64",
  "insta",
@@ -1831,7 +1831,7 @@ dependencies = [
 
 [[package]]
 name = "sim-wasm"
-version = "0.0.6"
+version = "0.0.7"
 dependencies = [
  "serde_json",
  "sim",

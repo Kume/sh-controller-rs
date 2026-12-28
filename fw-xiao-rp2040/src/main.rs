@@ -5,8 +5,7 @@
 //! C++ 版で書き込んだ設定もそのまま使える。
 //!
 //! 構成:
-//!   main ─┬─ led_task      … USB の状態に応じて RGB LED を点滅させる
-//!         ├─ usb::start    … USB の列挙、HID レポートの送受信（usb.rs）
+//!   main ─┬─ usb::start    … USB の列挙、HID レポートの送受信（usb.rs）
 //!         ├─ config_task   … sh-config からの設定用レポートを処理し、設定をフラッシュに保存する
 //!         └─ input_task    … 10ms ごとにボタンとスティックを読み、キーに変換して送信待ちに積む
 #![no_std]
@@ -65,9 +64,10 @@ async fn main(spawner: Spawner) {
     let p = embassy_rp::init(Default::default());
     info!("boot: fw-xiao-rp2040 v{}", FIRMWARE_VERSION);
 
-    // ---- LED ----
-    led::set_state(led::LedState::Waiting);
-    spawner.spawn(unwrap!(led::led_task(led::Leds::new(p.PIN_17, p.PIN_16, p.PIN_25))));
+    // ---- LED: C++ 版と同じく消したまま（異常停止したときだけ赤が点滅する）----
+    // ピンの設定を保つため、main が終わっても消えない static に置いておく
+    static LEDS: StaticCell<led::Leds> = StaticCell::new();
+    LEDS.init(led::Leds::new(p.PIN_17, p.PIN_16, p.PIN_25));
 
     // ---- フラッシュ: シリアル番号と保存済みの設定 ----
     let mut storage = Storage::new(p.FLASH);
