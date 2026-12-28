@@ -36,8 +36,6 @@ use shared::config::KeyboardValue;
 use shared::hid_config::{self, REPORT_ID, REPORT_SIZE, Report};
 use static_cell::StaticCell;
 
-use crate::led::{self, LedState};
-
 bind_interrupts!(struct Irqs {
     USBCTRL_IRQ => InterruptHandler<USB>;
 });
@@ -150,7 +148,7 @@ pub fn start(spawner: &Spawner, usb: Peri<'static, USB>, serial: &'static str) {
         &mut [], // Microsoft OS 記述子は使わない
         CONTROL_BUF.init([0; 64]),
     );
-    builder.handler(DEVICE_HANDLER.init(DeviceHandler { configured: false }));
+    builder.handler(DEVICE_HANDLER.init(DeviceHandler));
 
     let hid_config = hid::Config {
         report_descriptor: &REPORT_DESCRIPTOR,
@@ -228,29 +226,16 @@ impl RequestHandler for ForwardOutReports {
     }
 }
 
-/// USB の状態に合わせて LED を変える
-struct DeviceHandler {
-    configured: bool,
-}
+/// USB の状態をログに出す
+struct DeviceHandler;
 
 impl Handler for DeviceHandler {
-    fn reset(&mut self) {
-        self.configured = false;
-        led::set_state(LedState::Waiting);
-    }
-
     fn configured(&mut self, configured: bool) {
         info!("usb: configured = {}", configured);
-        self.configured = configured;
-        led::set_state(if configured { LedState::Connected } else { LedState::Waiting });
     }
 
     fn suspended(&mut self, suspended: bool) {
-        led::set_state(match (suspended, self.configured) {
-            (true, _) => LedState::Suspended,
-            (false, true) => LedState::Connected,
-            (false, false) => LedState::Waiting,
-        });
+        info!("usb: suspended = {}", suspended);
     }
 }
 

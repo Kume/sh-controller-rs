@@ -80,7 +80,7 @@ hid-device/
 │   ├── usb.rs           USB の記述子（C++ 版と同じ）、HID レポートの送受信
 │   ├── input.rs         ボタンとパッド基板の読み取り
 │   ├── storage.rs       設定の保存（C++ 版と同じ 0x1F0000）
-│   ├── led.rs           RGB LED による状態表示
+│   ├── led.rs           RGB LED（通常は消灯、異常停止時だけ赤の点滅）
 │   └── memory.x         フラッシュ配置
 ├── sim/               録画した入力を shared のロジックで再生する（ホスト用。スナップショットテストつき）
 ├── sim-wasm/          sim を WebAssembly にして JS から呼べるようにする（sh-config のデバッグページ用）
@@ -147,14 +147,14 @@ probe-rs download --chip nRF52840_xxAA --binary-format hex vendor/s140_nrf52_7.3
 
 バージョンはルートの `Cargo.toml` の `[workspace.package] version` で一元管理する（0.0.1 から開始）。
 
-- UF2 のファイル名、起動時のログ（`boot: fw-xiao-nrf v0.0.6`）、BLE の Firmware Revision に入る
-- 番号だけの `0.0.6` を名乗るのは、main の CI ビルドだけ。ほかのビルドは次のように見分けられる
+- UF2 のファイル名、起動時のログ（`boot: fw-xiao-nrf v0.0.7`）、BLE の Firmware Revision に入る
+- 番号だけの `0.0.7` を名乗るのは、main の CI ビルドだけ。ほかのビルドは次のように見分けられる
 
   | ビルド | UF2 のファイル名 | ログと Firmware Revision |
   |---|---|---|
-  | main の CI | `fw-xiao-nrf-v0.0.6.uf2` | `0.0.6` |
-  | ほかのブランチの CI | `fw-xiao-nrf-v0.0.6-<ブランチ名>-<ハッシュ>.uf2` | `0.0.6-dev+<ハッシュ>` |
-  | 手元 | 自分で付ける | `0.0.6-dev` |
+  | main の CI | `fw-xiao-nrf-v0.0.7.uf2` | `0.0.7` |
+  | ほかのブランチの CI | `fw-xiao-nrf-v0.0.7-<ブランチ名>-<ハッシュ>.uf2` | `0.0.7-dev+<ハッシュ>` |
+  | 手元 | 自分で付ける | `0.0.7-dev` |
 
 - 上げるタイミング: 当面は更新のたびにパッチバージョン（末尾）を 1 つ上げる
 - BLE の Device Information Service（Firmware Revision）でも公開しているので、nRF Connect や Web ページで書き込み済みのバージョンを確認できる
@@ -182,7 +182,7 @@ probe-rs download --chip nRF52840_xxAA --binary-format hex vendor/s140_nrf52_7.3
 | サービス | キャラクタリスティック | 形式 |
 |---|---|---|
 | Device Information (0x180A) | Model Number (0x2A24) | 文字列（`SH-CONTROLLER-NRF52 (XIAO nRF52840)`） |
-| 〃 | Firmware Revision (0x2A26) | 文字列（例: `0.0.6`） |
+| 〃 | Firmware Revision (0x2A26) | 文字列（例: `0.0.7`） |
 | Device Status `bf1d0100-…` | ADC 電圧 `bf1d0101-…` | u16 LE [mV]（測定端子の電圧） |
 | 〃 | ADC 生値 `bf1d0102-…` | i16 LE（12bit、フルスケール 3.6V） |
 
@@ -234,15 +234,8 @@ C++ 版から変えたもの:
 - 240 バイトを超える設定も保存できる（C++ 版は 256 バイトのページ 1 枚しか書いていなかった）
 - 壊れた設定データ（知らないブロック、途中で切れたデータ）は書き込みを断る（InvalidSetting とエラーコードを返す）
 
-LED（RGB、LOW で点灯）:
-
-| 状態 | パターン |
-|---|---|
-| 起動直後 | 赤 → 緑 → 青 を順に 1 回ずつ点灯 |
-| USB 接続待ち（PC に認識される前） | 青を短く 1 回点滅、1 秒周期 |
-| USB 接続中 | 緑を短く 2 回点滅、3 秒周期 |
-| PC がスリープ中 | 消灯 |
-| 異常停止（panic） | 赤が速く点滅し続ける |
+LED: C++ 版と同じく、本体の RGB LED は起動時に消してそのまま点けない（電源が入っていることは電源 LED で分かる）。
+異常停止（panic）したときだけ、赤が速く点滅し続ける。
 
 ## ハードウェアメモ（XIAO nRF52840）
 
