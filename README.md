@@ -1,156 +1,75 @@
-# hid-device
+# sh-controller-rs
 
-BLE / USB の両対応を目指す HID デバイスのファームウェア（Rust + Embassy）。
+ボタンとスティックのキー入力デバイス SH-CONTROLLER 用のファームウェア（Rust + Embassy）。
+キーの割り当ては、ブラウザの設定ツール [sh-config](https://github.com/fuzzilia/sh-config) から書き込む。
 
-現在の状態: XIAO nRF52840 版を実装中。ビルドは通るが、実機での確認はまだ
+## ファームウェアの種類
 
-- BLE キーボード（HID over GATT）。ペアリングは LE Secure Connections（Just Works）、相手 1 台を記憶
-- 設定は [sh-config](https://github.com/fuzzilia/sh-config)（Web Bluetooth）から書き込む
-- 電池電圧（ADC 生値）を独自サービスで公開（`web/battery-viewer.html` で確認）
-
-XIAO RP2040 版（USB キーボード）も追加した。基本動作（キー入力、sh-config からの設定書き込み）は実機で確認済み。
-詳しくは「[XIAO RP2040 版](#xiao-rp2040-版)」。
-
-前身の C++ 版（sh-controller-xiao / sh-controller-xiao-rp2040）との違いと、入れ替えるときの注意は
-[docs/cpp-differences.md](docs/cpp-differences.md) にまとめている。
-
-nrf-softdevice は LESC と Long Write に対応させた[フォーク](https://github.com/Kume/nrf-softdevice/tree/claude/awesome-tesla-lc00px)を使っている（ルートの `Cargo.toml` の `[patch]`）。
-
-## 起動モード
-
-起動時（リセット直後）に押しているボタンで動作が変わる。
-
-| 起動時に押すボタン | モード | BLE 名 |
+| | XIAO RP2040 版 | XIAO nRF52840 版 |
 |---|---|---|
-| なし | 通常: BLE キーボード | `SH-CON2` |
-| D6 または D7（ボタン 0 / 1） | 設定: sh-config から設定を書き込む | `SH-CONF` |
-| D8（ボタン 2） | ペアリング: 記憶している相手を忘れてから通常モードで起動 | `SH-CON2` |
+| PC などとの接続 | USB | Bluetooth（BLE） |
+| sh-config との接続 | WebHID（USB） | Web Bluetooth |
+| 設定の書き込み | いつでも書き込める。すぐに反映 | 設定モードで起動して書き込む。次に通常モードで起動したときに反映 |
+| ジャイロの回転入力 | なし | XIAO nRF52840 **Sense** のみ。ジェスチャーは未実装 |
+| 電池電圧の公開 | なし | あり |
+| 実機での確認 | キー入力（iPad / Windows / Mac）と設定の書き込み（Windows / Mac）を確認済み | 起動と Bluetooth 接続を確認済み（v0.0.3）。設定の保存、ジャイロなどは確認待ち |
+| ソースコード | `fw-xiao-rp2040/` | `fw-xiao-nrf/` |
+| 詳しい説明 | **[docs/xiao-rp2040.md](docs/xiao-rp2040.md)** | **[docs/xiao-nrf.md](docs/xiao-nrf.md)** |
 
-- ペアリング済みの相手がいる間は、その相手からしか接続を受け付けない。別の PC・スマホにつなぎ替えるときはペアリングモードで起動する
-- 設定は保存だけされ、反映は次に通常モードで起動したとき
-- 設定モードの BLE アドレスは起動ごとにランダム。ペアリング済みの PC が `SH-CON2` と同じ機器だと思わないようにするため。通常モードのアドレスは固定
-- 設定がない・壊れている場合は、ボタン 0〜2 = `a` / `b` / `c` で動く
+入力の処理（`shared/`）と設定データの形式は共通。この README には共通の内容を書き、
+LED の見方、書き込み方、仕様など、ボードごとの内容は上の「詳しい説明」に書く。
 
-## ボタン番号
+前身の C++ 版との違いと、入れ替えるときの注意は [docs/cpp-differences.md](docs/cpp-differences.md) にまとめている。
 
-| 番号 | 入力 |
+## ボタンとスティック
+
+| 設定データの番号 | 入力 |
 |---|---|
-| 0〜2 | 本体に直接つないだボタン D6 / D7 / D8（押すと GND に落ちる。内蔵プルアップ） |
-| 3〜9 | パッド基板（I2C アドレス 0x19、SDA = D4、SCL = D5）のボタン 0〜6 |
+| ボタン 0〜2 | 本体に直接つないだボタン D6 / D7 / D8（押すと GND に落ちる。内蔵プルアップ） |
+| ボタン 3〜9 | パッド基板（I2C アドレス 0x19、SDA = D4、SCL = D5）のボタン 0〜6 |
 | スティック 0 | パッド基板のスティック |
 
-組み合わせボタンを通常ボタンより先に離した場合、押したままの通常ボタンは一度離すまで何も送らない（方向キーのスティックも同じ）。
-組み合わせボタンを後から押した場合は、押したままの通常ボタンを新しい組み合わせで解釈し直す。
+- 設定がない・壊れている場合は、ボタン 0〜2 = `a` / `b` / `c` で動く
+- 組み合わせボタンを通常ボタンより先に離した場合、押したままの通常ボタンは一度離すまで何も送らない（方向キーのスティックも同じ）
+- 組み合わせボタンを後から押した場合は、押したままの通常ボタンを新しい組み合わせで解釈し直す
 
-BLE スタックはボードごとに別実装にする方針:
+## ビルド
 
-| ボード | BLE スタック | Bluetooth SIG 認証 |
-|---|---|---|
-| XIAO nRF52840 | Nordic SoftDevice S140 v7.3.0（nrf-softdevice 経由） | 認証済み（QDID 138767、Controller + Host） |
-| Pico W（予定） | cyw43 + TrouBLE | Host（TrouBLE）は未認証 |
+CI（GitHub Actions）が push のたびに両方の UF2 を作るので、Actions の実行結果の Artifacts から取れる。手元で作る場合:
 
-## 構成
-
-```
-hid-device/
-├── shared/            ボード非依存のロジック（no_std、ホストで cargo test 可）
-│   ├── adc.rs           ADC 生値 → 電圧 [mV] の変換
-│   ├── config.rs        設定データ（sh-config の形式）の解析
-│   ├── controller.rs    入力 → キー入力の変換
-│   ├── params.rs        処理ロジックの調整用パラメータ（ファームウェアは既定値のみ使う）
-│   ├── imu.rs           ジャイロ生値の単位換算（実機と再生ツールで共通）
-│   ├── rotation.rs      回転入力をキーの回数に変える計算
-│   ├── pad.rs           パッド基板の I2C パケットの解析
-│   ├── hid_config.rs    USB 版の設定用 HID レポート（ID 0x66）のやり取り
-│   ├── config_image.rs  USB 版の設定の保存形式
-│   ├── config_dump.rs   設定を人が読むための文字列にする（ShowSettings の応答）
-│   ├── kv_store.rs      フラッシュのキー・値ストア（sequential-storage）。他のファームの残りデータは起動時に消す
-│   ├── uuid.rs          GATT サービスの UUID（Web アプリと共通）
-│   └── tests/           C++ 版との比較テスト（期待値は tools/cpp-oracle で作る）
-├── fw-xiao-nrf/       XIAO nRF52840 用ファームウェア
-│   ├── main.rs          初期化、起動モードの判定
-│   ├── battery.rs       SAADC による電池電圧の測定（XIAO 固有）
-│   ├── ble.rs           SoftDevice の設定、共通の GATT サービス
-│   ├── hid.rs           HID over GATT（キーボード）
-│   ├── keyboard.rs      通常モード: 入力処理タスク、アドバタイズと接続
-│   ├── bond.rs          ペアリング（LESC の鍵交換）とペアリング情報の保存
-│   ├── config_mode.rs   設定モード: 設定の受信（Long Write の組み立て）と保存
-│   ├── storage.rs       設定とペアリング情報の保存（保存場所とキーの定義）
-│   ├── input.rs         ボタンとパッド基板の読み取り
-│   ├── imu.rs           Sense の IMU（LSM6DS3TR-C）のジャイロ読み取り
-│   ├── led.rs           RGB LED による状態表示
-│   └── memory.x         フラッシュ配置（出荷時のブートローダー + S140 構成のまま、設定保存領域つき）
-├── fw-xiao-rp2040/    XIAO RP2040 用ファームウェア（USB キーボード）
-│   ├── main.rs          初期化、設定用レポートの処理、入力処理タスク
-│   ├── usb.rs           USB の記述子、HID レポートの送受信
-│   ├── input.rs         ボタンとパッド基板の読み取り
-│   ├── storage.rs       設定の保存（フラッシュの 0x1F0000）
-│   ├── led.rs           RGB LED（通常は消灯、異常停止時だけ赤の点滅）
-│   └── memory.x         フラッシュ配置
-├── sim/               録画した入力を shared のロジックで再生する（ホスト用。スナップショットテストつき）
-├── sim-wasm/          sim を WebAssembly にして JS から呼べるようにする（sh-config のデバッグページ用）
-├── docs/
-│   └── cpp-differences.md   前身の C++ 版との違い
-├── recordings/        入力の録画（*.shrec.json）。形式は recordings/README.md
-├── web/
-│   └── battery-viewer.html   Web Bluetooth で値を確認するページ
-├── vendor/s140_nrf52_7.3.0/   SoftDevice S140 の HEX とライセンス（MIT の対象外）
-└── tools/
-    ├── elf2uf2.py       ELF (+HEX) → UF2 変換（依存なし）
-    ├── third_party_licenses.py   配布物に添えるライセンス一覧を作る
-    ├── licenses/        ライセンス文が同梱されていない crate の補い
-    └── cpp-oracle/      C++ 版ファームウェアの SHConfig で比較テストの期待値を作る（g++ が要る）
-```
-
-## ビルドと書き込み
-
-準備（初回のみ）:
+**XIAO RP2040**
 
 ```sh
-rustup target add thumbv7em-none-eabihf
+rustup target add thumbv6m-none-eabi   # 初回のみ
+cd fw-xiao-rp2040
+cargo build --release
+cd ..
+python3 tools/elf2uf2.py target/thumbv6m-none-eabi/release/fw-xiao-rp2040 fw-xiao-rp2040.uf2 --family rp2040
 ```
 
-ビルド:
+**XIAO nRF52840**
 
 ```sh
+rustup target add thumbv7em-none-eabihf   # 初回のみ
 cd fw-xiao-nrf
 cargo build --release
-```
-
-### A. デバッガなし（UF2 をドラッグ＆ドロップ）
-
-```sh
-cd ..   # リポジトリのルート
-python3 tools/elf2uf2.py target/thumbv7em-none-eabihf/release/fw-xiao-nrf fw-xiao-nrf-v<バージョン>.uf2 \
+cd ..
+python3 tools/elf2uf2.py target/thumbv7em-none-eabihf/release/fw-xiao-nrf fw-xiao-nrf.uf2 \
     --hex vendor/s140_nrf52_7.3.0/s140_nrf52_7.3.0_softdevice.hex
 ```
 
-CI（GitHub Actions）でも push のたびに UF2 が作られ、Actions の実行結果の Artifacts から取れる。
+ボードへの書き込み方は [XIAO RP2040](docs/xiao-rp2040.md#書き込み) / [XIAO nRF52840](docs/xiao-nrf.md#書き込み) を参照。
 
-XIAO のリセットボタンを素早く 2 回押すと USB ドライブが現れるので、`fw-xiao-nrf-v<バージョン>.uf2` をコピーする。
-コピーが終わると自動で再起動する。
-
-- `--hex` で S140 を同梱している。S140 が消えたボード（TrouBLE 版などを書いた後）にもこれ 1 回で書き戻せる
-- S140 が入ったままのボードでは、同じ内容のページは書き換えがスキップされる
-- 開発中に毎回 S140 を送るのが面倒なら `--hex` を外す（アプリだけで約 23KB、S140 込みで約 170KB）
-- 出荷時の構成と同じなので、Arduino（Bluefruit）のスケッチもそのまま書き戻せる
-
-### B. SWD デバッガあり（おすすめ）
+SWD デバッガ（Raspberry Pi Debug Probe、J-Link など）があれば、どちらも次の手順で書き込みとログ表示ができる。
+nRF 版は、先に SoftDevice が要ることがある（[手順](docs/xiao-nrf.md#swd-デバッガで書き込むとき)）。
 
 ```sh
-cargo install probe-rs-tools
-cd fw-xiao-nrf
-cargo run --release      # 書き込み + defmt ログ表示
+cargo install probe-rs-tools   # 初回のみ
+cd fw-xiao-rp2040              # または fw-xiao-nrf
+cargo run --release
 ```
 
-probe-rs はアプリの領域（0x27000〜）だけを書き換える。S140 が入っていない場合は先に一度書いておく:
-
-```sh
-probe-rs download --chip nRF52840_xxAA --binary-format hex vendor/s140_nrf52_7.3.0/s140_nrf52_7.3.0_softdevice.hex
-```
-
-ログ（`adc: Reading { raw: ..., millivolts: ... }`）が見えるので、開発中はこちらが快適。
-起動直後に SoftDevice の RAM 不足で止まった場合は、ログに出る推奨アドレスに `memory.x` の RAM ORIGIN を合わせる。
+テストはリポジトリのルートで `cargo test`（ボードは不要）。
 
 ## バージョン
 
@@ -158,24 +77,22 @@ probe-rs download --chip nRF52840_xxAA --binary-format hex vendor/s140_nrf52_7.3
 
 | ファームウェア | バージョンを書く場所 |
 |---|---|
+| XIAO RP2040 | `fw-xiao-rp2040/Cargo.toml` の `version` |
 | XIAO nRF52840 | ルートの `Cargo.toml` の `[workspace.package] version`（`shared` / `sim` / `sim-wasm` もこの値） |
-| XIAO RP2040 | `fw-xiao-rp2040/Cargo.toml` の `version`（1.0.0 で nRF 版から分けた） |
 
-`shared` の変更は両方のファームウェアに入るので、両方をリリースするときは両方のバージョンを上げる。
+- 当面は更新のたびにパッチバージョン（末尾）を 1 つ上げる
+- `shared` の変更は両方のファームウェアに入るので、両方をリリースするときは両方のバージョンを上げる
+- バージョンは UF2 のファイル名と起動時のログ（`boot: <ファーム名> v<バージョン>`）に入る。nRF 版は BLE でも読める
+- 番号だけのバージョンを名乗るのは、main の CI ビルドと、リリース用のタグからのビルドだけ。ほかのビルドは次のように見分けられる
 
-以下は nRF 版の例。RP2040 版も、UF2 のファイル名と起動時のログには同じ規則でバージョンが入る（BLE はないので Firmware Revision はない）。
-
-- UF2 のファイル名、起動時のログ（`boot: fw-xiao-nrf v0.0.9`）、BLE の Firmware Revision に入る
-- 番号だけの `0.0.9` を名乗るのは、main の CI ビルドと、リリース用のタグからのビルドだけ。ほかのビルドは次のように見分けられる
-
-  | ビルド | UF2 のファイル名 | ログと Firmware Revision |
+  | ビルド | UF2 のファイル名 | ファームウェアが名乗るバージョン |
   |---|---|---|
-  | main の CI、リリース | `fw-xiao-nrf-v0.0.9.uf2` | `0.0.9` |
-  | ほかのブランチの CI | `fw-xiao-nrf-v0.0.9-<ブランチ名>-<ハッシュ>.uf2` | `0.0.9-dev+<ハッシュ>` |
-  | 手元 | 自分で付ける | `0.0.9-dev` |
+  | main の CI、リリース | `<ファーム名>-v<バージョン>.uf2` | `<バージョン>` |
+  | ほかのブランチの CI | `<ファーム名>-v<バージョン>-<ブランチ名>-<ハッシュ>.uf2` | `<バージョン>-dev+<ハッシュ>` |
+  | 手元 | 自分で付ける | `<バージョン>-dev` |
 
-- 上げるタイミング: 当面は更新のたびにパッチバージョン（末尾）を 1 つ上げる
-- BLE の Device Information Service（Firmware Revision）でも公開しているので、nRF Connect や Web ページで書き込み済みのバージョンを確認できる
+  `<ファーム名>` は `fw-xiao-rp2040`、`fw-xiao-rp2040-tilt50`、`fw-xiao-nrf` のどれか。
+  tilt50 版のログでは、ファーム名は `fw-xiao-rp2040` のままで、CI のビルドならバージョンの末尾に `-tilt50` が付く
 
 ## リリース（利用者への配布）
 
@@ -200,34 +117,60 @@ probe-rs download --chip nRF52840_xxAA --binary-format hex vendor/s140_nrf52_7.3
 タグの番号が `Cargo.toml` のバージョンと違うときや、main に入っていないコミットに付けたときは、リリースを作らずに失敗する。
 説明文のひな形は `.github/release-notes/` にある。
 
-## LED の点滅パターン
+## リポジトリの構成
 
-| 状態 | パターン |
-|---|---|
-| 起動直後 | 赤 → 緑 → 青 を順に 1 回ずつ点灯 |
-| 接続待ち（ペアリング済みの相手を待つ） | 青を短く 1 回点滅、1 秒周期 |
-| ペアリング待ち（相手を記憶していない） | 青を短く 2 回点滅、1 秒周期 |
-| 接続中 | 緑を短く 2 回点滅、3 秒周期 |
-| 設定モードで接続待ち | 紫を短く 1 回点滅、1 秒周期 |
-| 設定モードで接続中 | 紫を長めに 1 回点灯、2 秒周期 |
-| 異常停止（panic） | 赤が速く点滅し続ける |
-
-充電 LED（赤、USB 端子の横）は充電 IC が直接点灯させるもので、ファームウェアとは関係ない。
-
-## 値の確認
-
-- `web/battery-viewer.html` を Chrome / Edge で開いて「接続」を押す
-  （ファイルを直接開いて動かない場合は `python3 -m http.server` で localhost から開く）
-- またはスマホの **nRF Connect** アプリで `SH-CON2`（設定モードなら `SH-CONF`）に接続
-
-| サービス | キャラクタリスティック | 形式 |
-|---|---|---|
-| Device Information (0x180A) | Model Number (0x2A24) | 文字列（`SH-CONTROLLER-NRF52 (XIAO nRF52840)`） |
-| 〃 | Firmware Revision (0x2A26) | 文字列（例: `0.0.9`） |
-| Device Status `bf1d0100-…` | ADC 電圧 `bf1d0101-…` | u16 LE [mV]（測定端子の電圧） |
-| 〃 | ADC 生値 `bf1d0102-…` | i16 LE（12bit、フルスケール 3.6V） |
-
-測定端子は A0（P0.02）。
+```
+sh-controller-rs/
+├── shared/            ボード非依存のロジック（no_std、ホストで cargo test 可）
+│   ├── adc.rs           ADC 生値 → 電圧 [mV] の変換
+│   ├── config.rs        設定データ（sh-config の形式）の解析
+│   ├── controller.rs    入力 → キー入力の変換
+│   ├── params.rs        処理ロジックの調整用パラメータ（ファームウェアは既定値のみ使う）
+│   ├── imu.rs           ジャイロ生値の単位換算（実機と再生ツールで共通）
+│   ├── rotation.rs      回転入力をキーの回数に変える計算
+│   ├── pad.rs           パッド基板の I2C パケットの解析
+│   ├── hid_config.rs    USB 版の設定用 HID レポート（ID 0x66）のやり取り
+│   ├── config_image.rs  USB 版の設定の保存形式
+│   ├── config_dump.rs   設定を人が読むための文字列にする（ShowSettings の応答）
+│   ├── kv_store.rs      フラッシュのキー・値ストア（sequential-storage）。他のファームの残りデータは起動時に消す
+│   ├── uuid.rs          GATT サービスの UUID（Web アプリと共通）
+│   └── tests/           C++ 版との比較テスト（期待値は tools/cpp-oracle で作る）
+├── fw-xiao-rp2040/    XIAO RP2040 用ファームウェア（USB キーボード）
+│   ├── main.rs          初期化、設定用レポートの処理、入力処理タスク
+│   ├── usb.rs           USB の記述子、HID レポートの送受信
+│   ├── input.rs         ボタンとパッド基板の読み取り
+│   ├── storage.rs       設定の保存（フラッシュの 0x1F0000）
+│   ├── led.rs           RGB LED（通常は消灯、異常停止時だけ赤の点滅）
+│   └── memory.x         フラッシュ配置
+├── fw-xiao-nrf/       XIAO nRF52840 用ファームウェア（BLE キーボード）
+│   ├── main.rs          初期化、起動モードの判定
+│   ├── battery.rs       SAADC による電池電圧の測定（XIAO 固有）
+│   ├── ble.rs           SoftDevice の設定、共通の GATT サービス
+│   ├── hid.rs           HID over GATT（キーボード）
+│   ├── keyboard.rs      通常モード: 入力処理タスク、アドバタイズと接続
+│   ├── bond.rs          ペアリング（LESC の鍵交換）とペアリング情報の保存
+│   ├── config_mode.rs   設定モード: 設定の受信（Long Write の組み立て）と保存
+│   ├── storage.rs       設定とペアリング情報の保存（保存場所とキーの定義）
+│   ├── input.rs         ボタンとパッド基板の読み取り
+│   ├── imu.rs           Sense の IMU（LSM6DS3TR-C）のジャイロ読み取り
+│   ├── led.rs           RGB LED による状態表示
+│   └── memory.x         フラッシュ配置（出荷時のブートローダー + S140 構成のまま、設定保存領域つき）
+├── sim/               録画した入力を shared のロジックで再生する（ホスト用。スナップショットテストつき）
+├── sim-wasm/          sim を WebAssembly にして JS から呼べるようにする（sh-config のデバッグページ用）
+├── docs/
+│   ├── xiao-rp2040.md   XIAO RP2040 版の説明
+│   ├── xiao-nrf.md      XIAO nRF52840 版の説明
+│   └── cpp-differences.md   前身の C++ 版との違い
+├── recordings/        入力の録画（*.shrec.json）。形式は recordings/README.md
+├── web/
+│   └── battery-viewer.html   Web Bluetooth で電池電圧などを確認するページ（nRF 版用）
+├── vendor/s140_nrf52_7.3.0/   SoftDevice S140 の HEX とライセンス（MIT の対象外）
+└── tools/
+    ├── elf2uf2.py       ELF (+HEX) → UF2 変換（依存なし）
+    ├── third_party_licenses.py   配布物に添えるライセンス一覧を作る
+    ├── licenses/        ライセンス文が同梱されていない crate の補い
+    └── cpp-oracle/      C++ 版ファームウェアの SHConfig で比較テストの期待値を作る（g++ が要る）
+```
 
 ## 入力の録画と再生（ロジック検討用）
 
@@ -241,47 +184,6 @@ probe-rs download --chip nRF52840_xxAA --binary-format hex vendor/s140_nrf52_7.3
 - WASM: `wasm-pack build sim-wasm --target web --release` → `sim-wasm/pkg/`。CI の Artifacts にもある
 
 実機からの録画（設定モードの Debug Stream、自分用ビルドのみ）と sh-config のデバッグページはまだ無い。
-
-## XIAO RP2040 版
-
-ビルド:
-
-```sh
-rustup target add thumbv6m-none-eabi
-cd fw-xiao-rp2040
-cargo build --release
-cd ..
-python3 tools/elf2uf2.py target/thumbv6m-none-eabi/release/fw-xiao-rp2040 fw-xiao-rp2040.uf2 --family rp2040
-```
-
-CI でも push のたびに次の 2 つが作られる。
-
-| UF2 | 用途 |
-|---|---|
-| `fw-xiao-rp2040-v<バージョン>.uf2` | 通常版。スティックは全倒しの約 77% で「倒した」とみなす |
-| `fw-xiao-rp2040-tilt50-v<バージョン>.uf2` | スティックの値が小さい個体用。50% で「倒した」とみなす（4 方向 / 8 方向 / 回転とも）。手元では `cargo build --release --features tilt50` |
-
-書き込み: BOOT ボタンを押しながら RESET を押す（または BOOT を押しながら USB をつなぐ）と `RPI-RP2` ドライブが現れるので、
-UF2 をコピーする。
-
-仕様（sh-config と、利用者が保存した設定をそのまま使えるようにするため、ピン以外は変えない）:
-
-| 項目 | 値 |
-|---|---|
-| VID / PID | 0xCAFE / 0x4004 |
-| 製造者 / 製品 / シリアル番号 | `SH-Con` / `SH-Controller v2` / フラッシュの固有 ID（16 進 16 文字） |
-| 設定用の HID レポート | レポート ID 0x66、入出力 20 バイト。中身とやり取りの手順は `shared/src/hid_config.rs` |
-| 設定の保存場所 | フラッシュ先頭から 0x1F0000（固定パターン 16 バイト + 設定バイナリ） |
-| 受け付ける機種 | v2 右手用（0x0003）/ 左手用（0x0004）。ジャイロ付きは受け付けない |
-| ピン | ボタン D6 / D7 / D8（GPIO0 / 1 / 2）、パッド基板 I2C1（SDA GPIO6、SCL GPIO7、400kHz） |
-
-- USB の HID インターフェースは 2 つ（0: Boot キーボード、1: 設定用）。1 つに同居した構成では iPad でキーボードとして
-  使えなかったため（実機で確認）。iPad・Windows・Mac で入力でき、Windows と Mac から sh-config で書き込める（実機で確認）
-- 設定は最大 512 バイトまで保存できる
-- 壊れた設定データ（知らないブロック、途中で切れたデータ）は書き込みを断る（InvalidSetting とエラーコードを返す）
-
-LED: 本体の RGB LED は起動時に消してそのまま点けない（電源が入っていることは電源 LED で分かる）。
-異常停止（panic）したときだけ、赤が速く点滅し続ける。
 
 ## ライセンス
 
@@ -306,30 +208,17 @@ CI の Artifacts には、次の 3 つを入れた `licenses/` フォルダが�
 手元で作る場合（リポジトリのルートで）:
 
 ```sh
+# XIAO RP2040
 python3 tools/third_party_licenses.py fw-xiao-rp2040 thumbv6m-none-eabi licenses
+# XIAO nRF52840
+python3 tools/third_party_licenses.py fw-xiao-nrf thumbv7em-none-eabihf licenses
 ```
 
 依存を増やしたときに「ライセンス文が見つからない」と出たら、その crate の配布元で確認し、`tools/licenses/<crate 名>.txt` を足す。
 
-## ハードウェアメモ（XIAO nRF52840）
+## 今後の予定
 
-電源は **乾電池 + 昇圧** の想定。電池の種類に応じた換算（残量 %）は電源構成が決まってから入れる。
-
-- 測定端子: **A0（P0.02 / AIN0）**。**昇圧前**の乾電池の電圧（+ 側）をつなぐ。GND は共通にする
-- 端子に入れてよいのは VDD（3.3V）まで。乾電池 2 本（新品で最大約 3.2V）なら直結、3 本以上なら分圧が必要
-- 何もつながないと A0 は浮いた状態なので、値は不定になる
-- **乾電池を BAT パッドにつながないこと**。BAT パッドは LiPo 用の充電 IC につながっていて、USB 給電中に充電しようとする
-- P0.14 は **常に LOW**。HIGH にすると P0.31 に約 3.6V かかり、端子の定格を超えるおそれがある
-
-## ロードマップ
-
-1. ✅ XIAO nRF52840: 電池電圧（ADC 生値）を BLE で公開
-   - 電源構成が決まったら、乾電池用の残量換算と標準 Battery Service を追加
-2. キーボードとしての機能（ビルドのみ確認、実機確認待ち）
-   - ✅ 設定データの解析・キー変換ロジック（`shared`、ホストでテスト済み）
-   - ✅ 設定の保存と設定モード（sh-config から書き込み）
-   - ✅ BLE HID キーボード、LESC ペアリング、ペアリング情報の保存
-   - ✅ XIAO nRF52840 Sense の IMU（ジャイロ）による回転入力（回転ボタン）。ジェスチャーは未実装
-3. sh-config と合わせた機能追加
-4. Pico W（cyw43 + TrouBLE）対応。BLE 部分は別実装、`shared` のロジックとプロトコル定義を共有
-5. USB HID（XIAO RP2040）+ 設定用の Vendor レポート + WebHID（基本動作は実機で確認済み）
+- 共通: sh-config と合わせた機能追加
+- XIAO nRF52840: 実機での確認、ジェスチャー、乾電池用の残量換算と標準 Battery Service（電源構成が決まってから）
+- Pico W（cyw43 + TrouBLE）対応。BLE 部分は別実装にし、`shared` のロジックとプロトコル定義を共有する。
+  Host（TrouBLE）は Bluetooth SIG 未認証
