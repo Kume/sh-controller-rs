@@ -10,6 +10,7 @@ default-members = ["shared", "sim"]
 [workspace.package]
 version = "0.0.9"
 edition = "2024"
+license = "MIT"
 
 [profile.release]
 debug = 2          # デバッグ情報はフラッシュに書かれないので残しておく

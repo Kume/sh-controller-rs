@@ -34,6 +34,10 @@ jobs:
           tool: wasm-pack
       - name: Build
         run: wasm-pack build sim-wasm --target web --release
+      # 配布に必要なライセンス表示。ライセンス文が見つからない依存があるとここで失敗する
+      - name: Collect licenses
+        run: |
+          python3 tools/third_party_licenses.py sim-wasm wasm32-unknown-unknown sim-wasm/pkg/licenses
       - uses: actions/upload-artifact@v7
         with:
           name: sim-wasm
@@ -42,6 +46,7 @@ jobs:
             sim-wasm/pkg/*.ts
             sim-wasm/pkg/*.wasm
             sim-wasm/pkg/package.json
+            sim-wasm/pkg/licenses/
 
   # XIAO nRF52840 用ファームウェアをビルドし、S140 同梱の UF2 を成果物として保存
   build-xiao-nrf:
@@ -77,10 +82,17 @@ jobs:
           python3 tools/elf2uf2.py target/thumbv7em-none-eabihf/release/fw-xiao-nrf \
             "fw-xiao-nrf-v${{ steps.version.outputs.label }}.uf2" \
             --hex vendor/s140_nrf52_7.3.0/s140_nrf52_7.3.0_softdevice.hex
+      # 配布に必要なライセンス表示。ライセンス文が見つからない依存があるとここで失敗する
+      - name: Collect licenses
+        run: |
+          python3 tools/third_party_licenses.py fw-xiao-nrf thumbv7em-none-eabihf licenses \
+            --extra "SoftDevice S140 v7.3.0" vendor/s140_nrf52_7.3.0/s140_nrf52_7.3.0_license-agreement.txt
       - uses: actions/upload-artifact@v7
         with:
           name: fw-xiao-nrf-v${{ steps.version.outputs.label }}
-          path: fw-xiao-nrf-v${{ steps.version.outputs.label }}.uf2
+          path: |
+            fw-xiao-nrf-v${{ steps.version.outputs.label }}.uf2
+            licenses/
 
   # XIAO RP2040 用ファームウェアをビルドし、UF2 を成果物として保存
   build-xiao-rp2040:
@@ -114,10 +126,16 @@ jobs:
         run: |
           python3 tools/elf2uf2.py target/thumbv6m-none-eabi/release/fw-xiao-rp2040 \
             "fw-xiao-rp2040-v${{ steps.version.outputs.label }}.uf2" --family rp2040
+      # 配布に必要なライセンス表示。ライセンス文が見つからない依存があるとここで失敗する
+      - name: Collect licenses
+        run: |
+          python3 tools/third_party_licenses.py fw-xiao-rp2040 thumbv6m-none-eabi licenses
       - uses: actions/upload-artifact@v7
         with:
           name: fw-xiao-rp2040-v${{ steps.version.outputs.label }}
-          path: fw-xiao-rp2040-v${{ steps.version.outputs.label }}.uf2
+          path: |
+            fw-xiao-rp2040-v${{ steps.version.outputs.label }}.uf2
+            licenses/
 
       # スティックの値が小さい個体用（浅く倒しても反応する）。上のビルドと同じ場所に出力するので、UF2 を作った後に行う
       - name: Build (tilt50)
@@ -132,4 +150,6 @@ jobs:
       - uses: actions/upload-artifact@v7
         with:
           name: fw-xiao-rp2040-tilt50-v${{ steps.version.outputs.label }}
-          path: fw-xiao-rp2040-tilt50-v${{ steps.version.outputs.label }}.uf2
+          path: |
+            fw-xiao-rp2040-tilt50-v${{ steps.version.outputs.label }}.uf2
+            licenses/

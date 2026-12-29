@@ -90,9 +90,11 @@ hid-device/
 ├── recordings/        入力の録画（*.shrec.json）。形式は recordings/README.md
 ├── web/
 │   └── battery-viewer.html   Web Bluetooth で値を確認するページ
-├── vendor/s140_nrf52_7.3.0/   SoftDevice S140 の HEX とライセンス
+├── vendor/s140_nrf52_7.3.0/   SoftDevice S140 の HEX とライセンス（MIT の対象外）
 └── tools/
     ├── elf2uf2.py       ELF (+HEX) → UF2 変換（依存なし）
+    ├── third_party_licenses.py   配布物に添えるライセンス一覧を作る
+    ├── licenses/        ライセンス文が同梱されていない crate の補い
     └── cpp-oracle/      C++ 版ファームウェアの SHConfig で比較テストの期待値を作る（g++ が要る）
 ```
 
@@ -256,6 +258,34 @@ C++ 版から変えたもの:
 
 LED: C++ 版と同じく、本体の RGB LED は起動時に消してそのまま点けない（電源が入っていることは電源 LED で分かる）。
 異常停止（panic）したときだけ、赤が速く点滅し続ける。
+
+## ライセンス
+
+このリポジトリのコードは [MIT License](LICENSE)。ただし次のものは対象外で、それぞれのライセンスに従う。
+
+- `vendor/s140_nrf52_7.3.0/`: Nordic の SoftDevice S140（[ライセンス](vendor/s140_nrf52_7.3.0/s140_nrf52_7.3.0_license-agreement.txt)）。
+  Nordic の IC 上でのみ使用でき、改変・逆アセンブルは不可。nRF 版の UF2 にも含まれる
+- `tools/licenses/`: 依存ライブラリのライセンス文
+
+### UF2 / WASM を配布するとき
+
+依存ライブラリのライセンスは、配布物に著作権表示とライセンス文を添えることを求めている。
+CI の Artifacts には、次の 3 つを入れた `licenses/` フォルダが付く。**配布するときは UF2 だけを渡さず、このフォルダも一緒に渡す**
+（GitHub Releases なら、Artifacts の zip をそのまま添付すればよい）。
+
+| ファイル | 内容 |
+|---|---|
+| `LICENSE` | このリポジトリのライセンス |
+| `THIRD-PARTY-LICENSES.txt` | 依存ライブラリの一覧とライセンス文（nRF 版は S140 を含む） |
+| `RUST-STD-COPYRIGHT.html` | Rust の標準ライブラリの著作権表示 |
+
+手元で作る場合（リポジトリのルートで）:
+
+```sh
+python3 tools/third_party_licenses.py fw-xiao-rp2040 thumbv6m-none-eabi licenses
+```
+
+依存を増やしたときに「ライセンス文が見つからない」と出たら、その crate の配布元で確認し、`tools/licenses/<crate 名>.txt` を足す。
 
 ## ハードウェアメモ（XIAO nRF52840）
 
