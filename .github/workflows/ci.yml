@@ -97,6 +97,24 @@ jobs:
             fw-xiao-nrf-v${{ steps.version.outputs.label }}.uf2
             licenses/
 
+      # スティックの値が小さい個体用（浅く倒しても反応する）。上のビルドと同じ場所に出力するので、UF2 を作った後に行う
+      - name: Build (tilt50)
+        working-directory: fw-xiao-nrf
+        env:
+          FW_VERSION: ${{ steps.version.outputs.version }}-tilt50
+        run: cargo build --release --features tilt50
+      - name: Make UF2 (tilt50)
+        run: |
+          python3 tools/elf2uf2.py target/thumbv7em-none-eabihf/release/fw-xiao-nrf \
+            "fw-xiao-nrf-tilt50-v${{ steps.version.outputs.label }}.uf2" \
+            --hex vendor/s140_nrf52_7.3.0/s140_nrf52_7.3.0_softdevice.hex
+      - uses: actions/upload-artifact@v7
+        with:
+          name: fw-xiao-nrf-tilt50-v${{ steps.version.outputs.label }}
+          path: |
+            fw-xiao-nrf-tilt50-v${{ steps.version.outputs.label }}.uf2
+            licenses/
+
   # XIAO RP2040 用ファームウェアをビルドし、UF2 を成果物として保存
   build-xiao-rp2040:
     runs-on: ubuntu-latest

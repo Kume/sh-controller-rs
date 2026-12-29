@@ -17,7 +17,7 @@ C++ 版のファームウェアを Rust に移植し、改良したものです�
 | 設定の書き込み | いつでも書き込める。すぐに反映 | 設定モードで起動して書き込む。次に通常モードで起動したときに反映 |
 | ジャイロの入力（回転、ジェスチャー） | なし | XIAO nRF52840 **Sense** のみ |
 | 電池電圧の公開 | なし | あり |
-| 実機での確認 | キー入力（iPad / Windows / Mac）と設定の書き込み（Windows / Mac）を確認済み | 起動と Bluetooth 接続を確認済み（v0.0.3）。設定の保存、ジャイロなどは確認待ち |
+| 実機での確認 | キー入力（iPad / Windows / Mac）と設定の書き込み（Windows / Mac）を確認済み | 起動、Bluetooth 接続、ジェスチャーを確認済み。そのほかは確認待ち |
 | ソースコード | `fw-xiao-rp2040/` | `fw-xiao-nrf/` |
 | 詳しい説明 | **[docs/xiao-rp2040.md](docs/xiao-rp2040.md)** | **[docs/xiao-nrf.md](docs/xiao-nrf.md)** |
 
@@ -82,8 +82,8 @@ cargo run --release
   | ほかのブランチの CI | `<ファーム名>-v<バージョン>-<ブランチ名>-<ハッシュ>.uf2` | `<バージョン>-dev+<ハッシュ>` |
   | 手元 | 自分で付ける | `<バージョン>-dev` |
 
-  `<ファーム名>` は `fw-xiao-rp2040`、`fw-xiao-rp2040-tilt50`、`fw-xiao-nrf` のどれかです。
-  tilt50 版のログでは、ファーム名は `fw-xiao-rp2040` のままで、CI のビルドならバージョンの末尾に `-tilt50` が付きます。
+  `<ファーム名>` は `fw-xiao-rp2040`、`fw-xiao-rp2040-tilt50`、`fw-xiao-nrf`、`fw-xiao-nrf-tilt50` のどれかです。
+  tilt50 版が名乗るファーム名は通常版と同じで、CI のビルドならバージョンの末尾に `-tilt50` が付きます。
 
 ## リリース（利用者への配布）
 
@@ -95,7 +95,7 @@ cargo run --release
    | ファームウェア | タグ | 添付されるもの |
    |---|---|---|
    | XIAO RP2040 | `rp2040-v<バージョン>` | 通常版と tilt50 の zip |
-   | XIAO nRF52840 | `nrf-v<バージョン>` | zip 1 つ |
+   | XIAO nRF52840 | `nrf-v<バージョン>` | 通常版と tilt50 の zip |
 
    ```sh
    git switch main && git pull
@@ -204,7 +204,8 @@ CI の Artifacts には、次の 3 つを入れた `licenses/` フォルダが�
 # XIAO RP2040
 python3 tools/third_party_licenses.py fw-xiao-rp2040 thumbv6m-none-eabi licenses
 # XIAO nRF52840
-python3 tools/third_party_licenses.py fw-xiao-nrf thumbv7em-none-eabihf licenses
+python3 tools/third_party_licenses.py fw-xiao-nrf thumbv7em-none-eabihf licenses \
+    --extra "SoftDevice S140 v7.3.0" vendor/s140_nrf52_7.3.0/s140_nrf52_7.3.0_license-agreement.txt
 ```
 
 依存を増やしたときに「ライセンス文が見つからない」と出たら、その crate の配布元で確認し、`tools/licenses/<crate 名>.txt` を足してください。

@@ -59,10 +59,7 @@ jobs:
       # 成果物（UF2 と licenses/）を、1 つずつ zip にし直す
       - name: Package
         run: |
-          names=("fw-xiao-$BOARD-v$VERSION")
-          if [ "$BOARD" = rp2040 ]; then
-            names+=("fw-xiao-rp2040-tilt50-v$VERSION")
-          fi
+          names=("fw-xiao-$BOARD-v$VERSION" "fw-xiao-$BOARD-tilt50-v$VERSION")
           mkdir dist
           for name in "${names[@]}"; do
             gh run download "$GITHUB_RUN_ID" --name "$name" --dir "work/$name"

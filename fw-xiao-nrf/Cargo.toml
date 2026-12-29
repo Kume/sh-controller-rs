@@ -4,6 +4,10 @@ version.workspace = true
 edition.workspace = true
 license.workspace = true
 
+[features]
+# スティックの値が小さい個体用。全倒しの 50% で倒したとみなす（既定は約 77%）
+tilt50 = []
+
 [dependencies]
 shared = { path = "../shared", features = ["defmt"] }
 
