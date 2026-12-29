@@ -1,8 +1,8 @@
 //! XIAO RP2040 版 SH-CONTROLLER（USB キーボード）
 //!
-//! fuzzilia/sh-controller-xiao-rp2040（C++ / pico-sdk + TinyUSB 版）の移植。USB の記述子・設定用の HID レポート・
-//! 設定の保存場所と形式は C++ 版と同じなので、今の sh-config からそのまま設定を書き込め、
-//! C++ 版で書き込んだ設定もそのまま使える。
+//! fuzzilia/sh-controller-xiao-rp2040（C++ / pico-sdk + TinyUSB 版）の移植。設定用の HID レポートの中身・
+//! 設定の保存場所と形式は C++ 版と同じで、C++ 版で書き込んだ設定もそのまま使える。
+//! USB の構成は C++ 版と違い、キーボードと設定用を別のインターフェースに分けている（usb.rs）。
 //!
 //! 構成:
 //!   main ─┬─ usb::start    … USB の列挙、HID レポートの送受信（usb.rs）

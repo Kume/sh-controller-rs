@@ -12,7 +12,6 @@ embassy-time = { version = "0.5", features = ["defmt", "defmt-timestamp-uptime"]
 embassy-rp = { version = "0.10", features = ["rp2040", "defmt", "time-driver", "critical-section-impl", "boot2-w25q080"] }
 # embassy-rp 0.10 が使う embassy-usb-driver 0.2 に合うのは embassy-usb 0.6（0.7 は driver 0.3 向け）
 embassy-usb = { version = "0.6", default-features = false, features = ["defmt"] }
-embassy-futures = "0.1"
 embassy-sync = { version = "0.8", features = ["defmt"] }
 
 defmt = "1.0"

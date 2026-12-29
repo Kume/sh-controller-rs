@@ -1,34 +1,38 @@
 //! USB HID（キーボード + 設定用レポート）。
 //!
-//! sh-config と既存の利用者の PC から見て C++ 版と同じデバイスに見えるよう、次の値は C++ 版
-//! （`usb_descriptors.c`、TinyUSB）と同じにしている。**変えない。**
+//! C++ 版は 1 つの HID インターフェースにキーボードと設定用レポートを同居させていたが、ここでは 2 つに分けている。
+//! 1 つに同居した構成では、iPad でキーボードとして入力できなかったため（分けると入力できることを実機で確認）。
+//!
+//! | 番号 | 用途 | レポート ID | エンドポイント |
+//! |---|---|---|---|
+//! | 0 | キーボード（Boot キーボード対応） | なし | IN |
+//! | 1 | sh-config からの設定用 | 0x66 | IN / OUT |
+//!
+//! 次の値は C++ 版（`usb_descriptors.c`、TinyUSB）と同じ。**変えない。**
 //!
 //! - VID 0xCAFE / PID 0x4004（sh-config は `vendorId: 0xcafe` で探す）
 //! - 製造者 "SH-Con"、製品 "SH-Controller v2"、シリアル番号 = フラッシュの固有 ID（16 進 16 文字）
-//! - bcdDevice 0x0100、USB 2.0、デバイスクラス 0（インターフェースで決める）
-//! - HID インターフェース 1 つ（サブクラス 0・プロトコル 0）、IN / OUT の割り込みエンドポイント、5ms 周期
-//! - HID レポート記述子（[`REPORT_DESCRIPTOR`]）
+//! - 設定用レポートの ID（0x66）・大きさ（20 バイト）・中身
 //!
-//! 1 つのインターフェースに、キーボード（レポート ID 1）と設定用（レポート ID 0x66、Generic Desktop / Gamepad の
-//! コレクションの中の Vendor 0xFF00）の 2 つのトップレベルコレクションがある。WebHID はキーボードには触れないので、
-//! 設定用を別のコレクションに置いている。
+//! bcdDevice（デバイスのバージョン番号）は C++ 版の 0x0100 から 0x0200 に上げている。構成が変わったことを
+//! OS に伝え、覚えている古い構成を使われにくくするため。
 //!
 //! タスク構成:
-//!   usb_task    … USB の列挙と制御転送（embassy-usb の UsbDevice::run）
-//!   hid_out_task … ホストからの OUT レポートを [`OUT_REPORTS`] に流す
-//!   hid_in_task  … [`KEYS`]（キー入力）と [`REPLIES`]（設定用の応答）を IN レポートで送る。
-//!                  IN エンドポイントは 1 つなので、送るのはこのタスクだけにまとめている
+//!   usb_task         … USB の列挙と制御転送（embassy-usb の UsbDevice::run）
+//!   keyboard_in_task … [`KEYS`]（キー入力）をキーボードの IN レポートで送る
+//!   config_out_task  … ホストからの設定用レポートを [`OUT_REPORTS`] に流す
+//!   config_in_task   … [`REPLIES`]（設定用の応答）を設定用の IN レポートで送る
 
 use defmt::{info, unwrap, warn};
 use embassy_executor::Spawner;
-use embassy_futures::select::{Either, select};
 use embassy_rp::peripherals::USB;
 use embassy_rp::usb::{Driver, InterruptHandler};
 use embassy_rp::{Peri, bind_interrupts};
 use embassy_sync::blocking_mutex::raw::CriticalSectionRawMutex;
 use embassy_sync::channel::Channel;
 use embassy_usb::class::hid::{
-    self, HidBootProtocol, HidReader, HidReaderWriter, HidSubclass, HidWriter, ReportId, RequestHandler,
+    self, HidBootProtocol, HidProtocolMode, HidReader, HidReaderWriter, HidSubclass, HidWriter, ReportId,
+    RequestHandler,
 };
 use embassy_usb::control::OutResponse;
 use embassy_usb::{Builder, Handler, UsbDevice, UsbVersion};
@@ -47,20 +51,23 @@ pub const VID: u16 = 0xCAFE;
 /// TinyUSB の自動計算（0x4000 | HID のビット）で C++ 版についていた値
 pub const PID: u16 = 0x4004;
 
-const KEYBOARD_REPORT_ID: u8 = 1;
-/// エンドポイントの最大パケットサイズ。C++ 版の `CFG_TUD_HID_EP_BUFSIZE`（0x32）と同じ
-const MAX_PACKET_SIZE: u16 = 50;
+/// デバイスのバージョン番号（BCD。0x0200 = 2.00）。USB の構成を変えたら上げる
+const DEVICE_RELEASE: u16 = 0x0200;
+
+/// キーボードのレポートの大きさ: [修飾キー, 予約, キー 1〜6]。Boot プロトコルで決められた形と同じ
+const KEYBOARD_REPORT_SIZE: usize = 8;
+/// 設定用エンドポイントの最大パケットサイズ。C++ 版の `CFG_TUD_HID_EP_BUFSIZE`（0x32）と同じ
+const CONFIG_MAX_PACKET_SIZE: u16 = 50;
 /// ホストが IN / OUT を見に来る周期 [ms]（C++ 版と同じ）
 const POLL_MS: u8 = 5;
 
-/// HID レポート記述子。C++ 版（TinyUSB のマクロ）を展開したバイト列そのもの（95 バイト）
+/// キーボードの HID レポート記述子。
+/// C++ 版（TinyUSB の TUD_HID_REPORT_DESC_KEYBOARD）からレポート ID を除いたもの
 #[rustfmt::skip]
-pub const REPORT_DESCRIPTOR: [u8; 95] = [
-    // ---- キーボード（TinyUSB の TUD_HID_REPORT_DESC_KEYBOARD、レポート ID 1）----
+const KEYBOARD_REPORT_DESCRIPTOR: [u8; 65] = [
     0x05, 0x01,       // Usage Page (Generic Desktop)
     0x09, 0x06,       // Usage (Keyboard)
     0xa1, 0x01,       // Collection (Application)
-    0x85, 0x01,       //   Report ID (1)
     0x05, 0x07,       //   Usage Page (Keyboard)
     0x19, 0xe0,       //   Usage Minimum (Left Control)
     0x29, 0xe7,       //   Usage Maximum (Right GUI)
@@ -90,11 +97,17 @@ pub const REPORT_DESCRIPTOR: [u8; 95] = [
     0x75, 0x08,       //   Report Size (8)
     0x81, 0x00,       //   Input (Data, Array, Absolute)      キーコード 6 個
     0xc0,             // End Collection
-    // ---- 設定用（レポート ID 0x66、入出力とも 20 バイト）----
-    0x05, 0x01,       // Usage Page (Generic Desktop)
-    0x09, 0x05,       // Usage (Gamepad)
+];
+
+/// 設定用の HID レポート記述子（レポート ID 0x66、入出力とも 20 バイト）。
+///
+/// C++ 版は Gamepad のコレクションの中に置いていたが、ゲームパッドと間違われないよう Vendor 定義にしている。
+/// sh-config はレポート ID だけを見るので、この違いは影響しないはず。
+#[rustfmt::skip]
+const CONFIG_REPORT_DESCRIPTOR: [u8; 26] = [
+    0x06, 0x00, 0xff, // Usage Page (Vendor 0xFF00)
+    0x09, 0x01,       // Usage (0x01)
     0xa1, 0x01,       // Collection (Application)
-    0x06, 0x00, 0xff, //   Usage Page (Vendor 0xFF00)
     0x85, 0x66,       //   Report ID (0x66)
     0x09, 0x66,       //   Usage (0x66)
     0x75, 0x08,       //   Report Size (8)
@@ -107,9 +120,9 @@ pub const REPORT_DESCRIPTOR: [u8; 95] = [
     0xc0,             // End Collection
 ];
 
-/// 送信待ちのキー（入力処理タスク → hid_in_task）
+/// 送信待ちのキー（入力処理タスク → keyboard_in_task）
 pub static KEYS: Channel<CriticalSectionRawMutex, KeyboardValue, 32> = Channel::new();
-/// 送信待ちの設定用の応答（設定処理タスク → hid_in_task）
+/// 送信待ちの設定用の応答（設定処理タスク → config_in_task）
 pub static REPLIES: Channel<CriticalSectionRawMutex, Report, 4> = Channel::new();
 /// ホストから届いた OUT レポート（先頭のレポート ID を含む 21 バイト）
 pub static OUT_REPORTS: Channel<CriticalSectionRawMutex, [u8; REPORT_SIZE + 1], 4> = Channel::new();
@@ -122,7 +135,7 @@ pub fn start(spawner: &Spawner, usb: Peri<'static, USB>, serial: &'static str) {
     config.manufacturer = Some("SH-Con");
     config.product = Some("SH-Controller v2");
     config.serial_number = Some(serial);
-    config.device_release = 0x0100;
+    config.device_release = DEVICE_RELEASE;
     config.bcd_usb = UsbVersion::Two;
     config.max_power = 100;
     // 複合デバイス（IAD）にはしない。デバイスクラス 0 = インターフェースごとにクラスを決める
@@ -136,9 +149,11 @@ pub fn start(spawner: &Spawner, usb: Peri<'static, USB>, serial: &'static str) {
     static CONFIG_DESC: StaticCell<[u8; 128]> = StaticCell::new();
     static BOS_DESC: StaticCell<[u8; 16]> = StaticCell::new();
     static CONTROL_BUF: StaticCell<[u8; 64]> = StaticCell::new();
-    static HID_STATE: StaticCell<hid::State> = StaticCell::new();
+    static KEYBOARD_STATE: StaticCell<hid::State> = StaticCell::new();
+    static CONFIG_STATE: StaticCell<hid::State> = StaticCell::new();
     static DEVICE_HANDLER: StaticCell<DeviceHandler> = StaticCell::new();
-    static CONTROL_HANDLER: StaticCell<ForwardOutReports> = StaticCell::new();
+    static KEYBOARD_HANDLER: StaticCell<KeyboardRequests> = StaticCell::new();
+    static CONFIG_HANDLER: StaticCell<ForwardOutReports> = StaticCell::new();
 
     let mut builder = Builder::new(
         driver,
@@ -150,23 +165,40 @@ pub fn start(spawner: &Spawner, usb: Peri<'static, USB>, serial: &'static str) {
     );
     builder.handler(DEVICE_HANDLER.init(DeviceHandler));
 
-    let hid_config = hid::Config {
-        report_descriptor: &REPORT_DESCRIPTOR,
-        // 制御転送の SET_REPORT で送られてきた場合も、割り込み OUT と同じ処理に流す
-        request_handler: Some(CONTROL_HANDLER.init(ForwardOutReports)),
+    // インターフェースの番号は作った順につく。キーボードを 0 にする（Boot キーボードを使うホスト向けの慣例）
+    let keyboard_config = hid::Config {
+        report_descriptor: &KEYBOARD_REPORT_DESCRIPTOR,
+        request_handler: Some(KEYBOARD_HANDLER.init(KeyboardRequests { protocol: HidProtocolMode::Report })),
         poll_ms: POLL_MS,
-        max_packet_size: MAX_PACKET_SIZE,
+        max_packet_size: KEYBOARD_REPORT_SIZE as u16,
+        hid_subclass: HidSubclass::Boot,
+        hid_boot_protocol: HidBootProtocol::Keyboard,
+    };
+    let keyboard = KeyboardWriter::new(&mut builder, KEYBOARD_STATE.init(hid::State::new()), keyboard_config);
+
+    let config_config = hid::Config {
+        report_descriptor: &CONFIG_REPORT_DESCRIPTOR,
+        // 制御転送の SET_REPORT で送られてきた場合も、割り込み OUT と同じ処理に流す
+        request_handler: Some(CONFIG_HANDLER.init(ForwardOutReports)),
+        poll_ms: POLL_MS,
+        max_packet_size: CONFIG_MAX_PACKET_SIZE,
         hid_subclass: HidSubclass::No,
         hid_boot_protocol: HidBootProtocol::None,
     };
-    let hid = HidReaderWriter::<_, 64, 32>::new(&mut builder, HID_STATE.init(hid::State::new()), hid_config);
-    let (reader, writer) = hid.split();
+    let config_hid =
+        HidReaderWriter::<_, 64, 32>::new(&mut builder, CONFIG_STATE.init(hid::State::new()), config_config);
+    let (config_reader, config_writer) = config_hid.split();
 
     let usb = builder.build();
     spawner.spawn(unwrap!(usb_task(usb)));
-    spawner.spawn(unwrap!(hid_out_task(reader)));
-    spawner.spawn(unwrap!(hid_in_task(writer)));
+    spawner.spawn(unwrap!(keyboard_in_task(keyboard)));
+    spawner.spawn(unwrap!(config_out_task(config_reader)));
+    spawner.spawn(unwrap!(config_in_task(config_writer)));
 }
+
+/// Rust メモ: 最後の数字は「レポートの最大の大きさ」。`<…, 8>` のように型の一部として数値を渡せる（const ジェネリクス）。
+/// ここをレポートと同じ 8 にしておかないと、embassy-usb が毎回、余分な空パケットを後ろに送る。
+type KeyboardWriter = HidWriter<'static, UsbDriver, KEYBOARD_REPORT_SIZE>;
 
 #[embassy_executor::task]
 async fn usb_task(mut usb: UsbDevice<'static, UsbDriver>) -> ! {
@@ -174,38 +206,65 @@ async fn usb_task(mut usb: UsbDevice<'static, UsbDriver>) -> ! {
 }
 
 #[embassy_executor::task]
-async fn hid_out_task(reader: HidReader<'static, UsbDriver, 64>) -> ! {
-    reader.run(true, &mut ForwardOutReports).await
-}
-
-#[embassy_executor::task]
-async fn hid_in_task(mut writer: HidWriter<'static, UsbDriver, 32>) -> ! {
-    let mut buf = [0u8; 32];
+async fn keyboard_in_task(mut writer: KeyboardWriter) -> ! {
     loop {
         // PC に認識されるまで待つ。認識される前に押したキーは送らない（意図しない入力になるため）
         writer.ready().await;
         KEYS.clear();
 
         loop {
-            // 設定用の応答を優先する（sh-config は応答を待って次のパケットを送るため）
-            let len = match select(REPLIES.receive(), KEYS.receive()).await {
-                Either::First(report) => {
-                    buf[0] = REPORT_ID;
-                    buf[1..=REPORT_SIZE].copy_from_slice(&report);
-                    REPORT_SIZE + 1
-                }
-                Either::Second(key) => {
-                    // [レポート ID, 修飾キー, 予約, キー 1〜6]。キーは 1 つだけ使う（C++ 版と同じ）
-                    buf[..9].copy_from_slice(&[KEYBOARD_REPORT_ID, key.modifier, 0, key.key_code, 0, 0, 0, 0, 0]);
-                    9
-                }
-            };
+            let key = KEYS.receive().await;
+            // [修飾キー, 予約, キー 1〜6]。キーは 1 つだけ使う（C++ 版と同じ）
+            let report: [u8; KEYBOARD_REPORT_SIZE] = [key.modifier, 0, key.key_code, 0, 0, 0, 0, 0];
             // PC がスリープ中は、PC が起きて読みに来るまでここで待つ（キーは送信待ちに残る）
-            if let Err(e) = writer.write(&buf[..len]).await {
-                warn!("hid: write failed ({})", e);
+            if let Err(e) = writer.write(&report).await {
+                warn!("keyboard: write failed ({})", e);
                 break;
             }
         }
+    }
+}
+
+#[embassy_executor::task]
+async fn config_out_task(reader: HidReader<'static, UsbDriver, 64>) -> ! {
+    reader.run(true, &mut ForwardOutReports).await
+}
+
+#[embassy_executor::task]
+async fn config_in_task(mut writer: HidWriter<'static, UsbDriver, 32>) -> ! {
+    let mut buf = [0u8; REPORT_SIZE + 1];
+    buf[0] = REPORT_ID;
+    loop {
+        writer.ready().await;
+        loop {
+            buf[1..].copy_from_slice(&REPLIES.receive().await);
+            if let Err(e) = writer.write(&buf).await {
+                warn!("config: write failed ({})", e);
+                break;
+            }
+        }
+    }
+}
+
+/// キーボードのインターフェースへの制御要求
+struct KeyboardRequests {
+    protocol: HidProtocolMode,
+}
+
+impl RequestHandler for KeyboardRequests {
+    /// Caps Lock などの LED の状態。使わないので受け取るだけ
+    fn set_report(&mut self, _id: ReportId, _data: &[u8]) -> OutResponse {
+        OutResponse::Accepted
+    }
+
+    fn get_protocol(&self) -> HidProtocolMode {
+        self.protocol
+    }
+
+    /// Boot と Report のどちらに切り替えられても、送るレポートの形は同じ 8 バイトなので、覚えておくだけでよい
+    fn set_protocol(&mut self, protocol: HidProtocolMode) -> OutResponse {
+        self.protocol = protocol;
+        OutResponse::Accepted
     }
 }
 
@@ -214,7 +273,7 @@ struct ForwardOutReports;
 
 impl RequestHandler for ForwardOutReports {
     fn set_report(&mut self, id: ReportId, data: &[u8]) -> OutResponse {
-        // 大きさが合うもの（設定用レポート）だけを渡す。キーボードの LED（2 バイト）などは捨てる
+        // 大きさが合うもの（設定用レポート）だけを渡す
         if let Ok(report) = <[u8; REPORT_SIZE + 1]>::try_from(data) {
             if OUT_REPORTS.try_send(report).is_err() {
                 warn!("hid: out report dropped (queue full)");
