@@ -3,10 +3,13 @@
 //! - LE Secure Connections（LESC）でペアリングする。鍵交換（P-256 ECDH）は p256 crate で計算する
 //! - 入出力手段（画面・キー入力）がないので、方式は Just Works になる。盗聴には強いが、
 //!   ペアリングの瞬間の中間者攻撃は防げない
-//! - ペアリングする相手は 1 台だけ覚える。新しくペアリングすると上書きする
+//! - ペアリングする相手は 1 台だけ覚える。新しくペアリングすると、そちらに乗り換える
+//! - ペアリングを待つ間は、起動ごとに新しい BLE アドレスを名乗る（main.rs）。前の相手には別の機器に見えるので、
+//!   自動で再接続してきて新しい相手の邪魔をすることがない。成功したら、そのアドレスも一緒に保存して使い続ける
+//! - ペアリングに成功するまで、前の相手の情報はフラッシュに残す。やめて普通に起動し直せば、前の相手とつながる
 //! - ペアリング情報（暗号鍵と CCCD の状態）はフラッシュに保存し、再起動後も再接続できるようにする
 
-use core::cell::{Cell, RefCell};
+use core::cell::RefCell;
 
 use defmt::{info, unwrap, warn};
 use embassy_sync::blocking_mutex::raw::CriticalSectionRawMutex;
@@ -20,55 +23,60 @@ use nrf_softdevice::ble::{
 use nrf_softdevice::raw;
 use p256::elliptic_curve::sec1::{FromEncodedPoint, ToEncodedPoint};
 use p256::{EncodedPoint, FieldBytes, PublicKey, SecretKey};
+use shared::bond_record::{BondRecord, RawAddress, SYS_ATTRS_MAX};
 
 use crate::storage::{Key, SharedStorage};
-
-/// CCCD の状態などを保存する領域の大きさ（HID サービスの CCCD 数個分 + CRC）
-const SYS_ATTRS_MAX: usize = 64;
-const FORMAT_VERSION: u8 = 1;
-/// 保存形式の最大長
-pub const SERIALIZED_MAX: usize = 1 + 10 + 17 + 23 + 1 + SYS_ATTRS_MAX;
 
 /// ペアリング情報の変化をフラッシュに書くタスクへ知らせる
 static PERSIST: Signal<CriticalSectionRawMutex, ()> = Signal::new();
 
+/// 覚えている相手
 #[derive(Clone)]
 pub struct Bond {
     master_id: MasterId,
     key: EncryptionInfo,
     peer_id: IdentityKey,
+    /// ペアリングしたときにこちらが名乗っていたアドレス。None は、チップ固有のアドレス（v0.1.0 までの記録）
+    own_addr: Option<Address>,
     sys_attrs: Vec<u8, SYS_ATTRS_MAX>,
 }
 
+fn to_raw(addr: Address) -> RawAddress {
+    RawAddress { flags: addr.flags, bytes: addr.bytes }
+}
+
+fn from_raw(addr: RawAddress) -> Address {
+    Address { flags: addr.flags, bytes: addr.bytes }
+}
+
 impl Bond {
-    /// 保存形式: 版(1) | ediv(2, LE) rand(8) | LTK(16) flags(1) | IRK(16) アドレス種別(1) アドレス(6) | sys_attrs 長(1) 本体
-    fn serialize(&self, out: &mut [u8; SERIALIZED_MAX]) -> usize {
-        let mut w = Writer { out, pos: 0 };
-        w.put(&[FORMAT_VERSION]);
-        w.put(&self.master_id.ediv.to_le_bytes());
-        w.put(&self.master_id.rand);
-        w.put(&self.key.ltk);
-        w.put(&[self.key.flags]);
-        w.put(&self.peer_id.irk.as_raw().irk);
-        w.put(&[self.peer_id.addr.flags]);
-        w.put(&self.peer_id.addr.bytes);
-        w.put(&[self.sys_attrs.len() as u8]);
-        w.put(&self.sys_attrs);
-        w.pos
+    /// 保存データを読む。壊れていれば None
+    pub fn load(data: &[u8]) -> Option<Self> {
+        let Some(r) = BondRecord::parse(data) else {
+            warn!("bond: saved data is broken");
+            return None;
+        };
+        let irk = IdentityResolutionKey::from_raw(raw::ble_gap_irk_t { irk: r.peer_irk });
+        Some(Self {
+            master_id: MasterId { ediv: r.ediv, rand: r.rand },
+            key: EncryptionInfo { ltk: r.ltk, flags: r.key_flags },
+            peer_id: IdentityKey { irk, addr: from_raw(r.peer_addr) },
+            own_addr: r.own_addr.map(from_raw),
+            sys_attrs: r.sys_attrs,
+        })
     }
 
-    fn deserialize(data: &[u8]) -> Option<Self> {
-        let mut r = Reader { data, pos: 0 };
-        if r.take::<1>()? != [FORMAT_VERSION] {
-            return None;
+    fn to_record(&self) -> BondRecord {
+        BondRecord {
+            ediv: self.master_id.ediv,
+            rand: self.master_id.rand,
+            ltk: self.key.ltk,
+            key_flags: self.key.flags,
+            peer_irk: self.peer_id.irk.as_raw().irk,
+            peer_addr: to_raw(self.peer_id.addr),
+            own_addr: self.own_addr.map(to_raw),
+            sys_attrs: self.sys_attrs.clone(),
         }
-        let master_id = MasterId { ediv: u16::from_le_bytes(r.take()?), rand: r.take()? };
-        let key = EncryptionInfo { ltk: r.take()?, flags: r.take::<1>()?[0] };
-        let irk = IdentityResolutionKey::from_raw(raw::ble_gap_irk_t { irk: r.take()? });
-        let addr = Address { flags: r.take::<1>()?[0], bytes: r.take()? };
-        let len = r.take::<1>()?[0] as usize;
-        let sys_attrs = Vec::from_slice(data.get(r.pos..r.pos + len)?).ok()?;
-        Some(Self { master_id, key, peer_id: IdentityKey { irk, addr }, sys_attrs })
     }
 
     /// ホワイトリスト（接続を受け付ける相手）の設定に使う
@@ -80,30 +88,9 @@ impl Bond {
     pub fn has_irk(&self) -> bool {
         self.peer_id.irk.as_raw().irk != [0; 16]
     }
-}
 
-struct Writer<'a> {
-    out: &'a mut [u8; SERIALIZED_MAX],
-    pos: usize,
-}
-
-impl Writer<'_> {
-    fn put(&mut self, bytes: &[u8]) {
-        self.out[self.pos..self.pos + bytes.len()].copy_from_slice(bytes);
-        self.pos += bytes.len();
-    }
-}
-
-struct Reader<'a> {
-    data: &'a [u8],
-    pos: usize,
-}
-
-impl Reader<'_> {
-    fn take<const N: usize>(&mut self) -> Option<[u8; N]> {
-        let v = self.data.get(self.pos..self.pos + N)?.try_into().ok()?;
-        self.pos += N;
-        Some(v)
+    pub fn own_addr(&self) -> Option<Address> {
+        self.own_addr
     }
 }
 
@@ -161,34 +148,20 @@ pub struct Bonder {
     secret_key: SecretKey,
     public_key: [u8; 64],
     bond: RefCell<Option<Bond>>,
-    /// ペアリング情報の消去を保存タスクに頼んでいる
-    erase_requested: Cell<bool>,
+    /// 今名乗っているアドレス
+    own_addr: Address,
 }
 
 impl Bonder {
     /// 起動ごとに LESC の鍵ペアを作る（Bluetooth の仕様上、複数回のペアリングに使い回してよい）
-    pub fn new(saved: Option<&[u8]>) -> Self {
+    pub fn new(bond: Option<Bond>, own_addr: Address) -> Self {
         let secret_key = SecretKey::random(&mut SoftdeviceRng);
         let public_key = public_key_to_smp(&secret_key.public_key());
-        let bond = saved.and_then(|data| {
-            let bond = Bond::deserialize(data);
-            if bond.is_none() {
-                warn!("bond: saved data is broken");
-            }
-            bond
-        });
-        Self { secret_key, public_key, bond: RefCell::new(bond), erase_requested: Cell::new(false) }
+        Self { secret_key, public_key, bond: RefCell::new(bond), own_addr }
     }
 
     pub fn bond(&self) -> Option<Bond> {
         self.bond.borrow().clone()
-    }
-
-    /// 覚えている相手を忘れる（ペアリングモード）
-    pub fn forget(&self) {
-        *self.bond.borrow_mut() = None;
-        self.erase_requested.set(true);
-        PERSIST.signal(());
     }
 
     fn is_bonded_peer(&self, conn: &Connection) -> bool {
@@ -224,8 +197,8 @@ impl SecurityHandler for Bonder {
 
     fn on_bonded(&self, conn: &Connection, master_id: MasterId, key: EncryptionInfo, peer_id: IdentityKey) {
         info!("bond: bonded with {}", conn.peer_address());
-        *self.bond.borrow_mut() = Some(Bond { master_id, key, peer_id, sys_attrs: Vec::new() });
-        self.erase_requested.set(false);
+        *self.bond.borrow_mut() =
+            Some(Bond { master_id, key, peer_id, own_addr: Some(self.own_addr), sys_attrs: Vec::new() });
         PERSIST.signal(());
     }
 
@@ -270,23 +243,11 @@ impl SecurityHandler for Bonder {
 pub async fn persist_task(bonder: &'static Bonder, storage: &'static SharedStorage) -> ! {
     loop {
         PERSIST.wait().await;
-        let bond = bonder.bond();
-        let mut storage = storage.lock().await;
-        match bond {
-            Some(bond) => {
-                let mut buf = [0u8; SERIALIZED_MAX];
-                let len = bond.serialize(&mut buf);
-                if storage.save(Key::Bond, &buf[..len]).await {
-                    info!("bond: saved");
-                }
-            }
-            None if bonder.erase_requested.get() => {
-                if storage.remove(Key::Bond).await {
-                    info!("bond: erased");
-                }
-                bonder.erase_requested.set(false);
-            }
-            None => {}
+        let Some(bond) = bonder.bond() else {
+            continue;
+        };
+        if storage.lock().await.save(Key::Bond, &bond.to_record().serialize()).await {
+            info!("bond: saved");
         }
     }
 }

@@ -5,6 +5,7 @@
 #![cfg_attr(not(test), no_std)]
 
 pub mod adc;
+pub mod bond_record;
 pub mod config;
 pub mod config_dump;
 pub mod config_image;
