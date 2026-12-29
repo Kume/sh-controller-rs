@@ -1,5 +1,10 @@
 XIAO nRF52840 / XIAO nRF52840 Sense 用の sh-controller ファームウェアです。
 
+## ファイルの選び方
+
+- `fw-xiao-nrf-v….zip`: 通常版。まずこちらを使ってください
+- `fw-xiao-nrf-tilt50-v….zip`: スティックを倒しきっても反応しにくい個体用。浅く倒しても反応します
+
 ## 書き込み方
 
 1. zip を展開する

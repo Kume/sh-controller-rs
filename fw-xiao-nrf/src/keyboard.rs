@@ -14,6 +14,7 @@ use nrf_softdevice::ble::advertisement_builder::{
 use nrf_softdevice::ble::{gatt_server, peripheral, set_device_identities_list, set_whitelist};
 use shared::config::Config;
 use shared::controller::{Controller, KeyQueue, MotionSample};
+use shared::params::Params;
 
 use crate::bond::Bonder;
 use crate::hid::{KEYS, KeyboardServer};
@@ -27,10 +28,15 @@ pub const DEVICE_NAME: &str = "SH-CON2";
 const TICK: Duration = Duration::from_hz(60);
 const TICK_S: f32 = 1.0 / 60.0;
 
+/// 入力処理のパラメータ
+///
+/// Rust メモ: `cfg!(feature = "…")` は、そのフィーチャーを付けてビルドしたかどうかをコンパイル時に true / false にする。
+const PARAMS: Params = if cfg!(feature = "tilt50") { Params::TILT50 } else { Params::DEFAULT };
+
 /// ボタン・スティックを読み、キーに変換して送信待ちに積む
 #[embassy_executor::task]
 pub async fn input_task(mut reader: InputReader, mut imu: Option<Imu>, config: &'static Config) -> ! {
-    let mut controller = Controller::new();
+    let mut controller = Controller::with_params(PARAMS);
     let mut queue = KeyQueue::new();
     let mut ticker = Ticker::every(TICK);
     loop {

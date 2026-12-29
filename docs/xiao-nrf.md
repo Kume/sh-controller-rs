@@ -9,6 +9,7 @@ XIAO nRF52840 と XIAO nRF52840 Sense で同じ UF2 を使います。
 | UF2 | 用途 |
 |---|---|
 | `fw-xiao-nrf-v<バージョン>.uf2` | 通常版。スティックは全倒しの約 77% で「倒した」とみなす |
+| `fw-xiao-nrf-tilt50-v<バージョン>.uf2` | スティックの値が小さい個体用。50% で「倒した」とみなす（4 方向 / 8 方向 / 回転とも）。手元では `cargo build --release --features tilt50` |
 
 ## 書き込み
 
