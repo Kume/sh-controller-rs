@@ -42,6 +42,9 @@ nrf-softdevice は LESC と Long Write に対応させた[フォーク](https://
 組み合わせボタンを通常ボタンより先に離した場合、押したままの通常ボタンは一度離すまで何も送らない（方向キーのスティックも同じ）。
 組み合わせボタンを後から押した場合は、押したままの通常ボタンを新しい組み合わせで解釈し直す。
 
+ジェスチャー（XIAO nRF52840 Sense のみ）: ボタンを押したまま本体を約 18 度回すと、最初に回した軸と向きのキーが入力され、
+ボタンを離すまで押したままになる。別の向きを入力するには、ボタンを押し直す。
+
 BLE スタックはボードごとに別実装にする方針:
 
 | ボード | BLE スタック | Bluetooth SIG 認証 |
@@ -165,14 +168,14 @@ probe-rs download --chip nRF52840_xxAA --binary-format hex vendor/s140_nrf52_7.3
 
 以下は nRF 版の例。RP2040 版も、UF2 のファイル名と起動時のログには同じ規則でバージョンが入る（BLE はないので Firmware Revision はない）。
 
-- UF2 のファイル名、起動時のログ（`boot: fw-xiao-nrf v0.0.9`）、BLE の Firmware Revision に入る
-- 番号だけの `0.0.9` を名乗るのは、main の CI ビルドだけ。ほかのビルドは次のように見分けられる
+- UF2 のファイル名、起動時のログ（`boot: fw-xiao-nrf v0.0.10`）、BLE の Firmware Revision に入る
+- 番号だけの `0.0.10` を名乗るのは、main の CI ビルドだけ。ほかのビルドは次のように見分けられる
 
   | ビルド | UF2 のファイル名 | ログと Firmware Revision |
   |---|---|---|
-  | main の CI | `fw-xiao-nrf-v0.0.9.uf2` | `0.0.9` |
-  | ほかのブランチの CI | `fw-xiao-nrf-v0.0.9-<ブランチ名>-<ハッシュ>.uf2` | `0.0.9-dev+<ハッシュ>` |
-  | 手元 | 自分で付ける | `0.0.9-dev` |
+  | main の CI | `fw-xiao-nrf-v0.0.10.uf2` | `0.0.10` |
+  | ほかのブランチの CI | `fw-xiao-nrf-v0.0.10-<ブランチ名>-<ハッシュ>.uf2` | `0.0.10-dev+<ハッシュ>` |
+  | 手元 | 自分で付ける | `0.0.10-dev` |
 
 - 上げるタイミング: 当面は更新のたびにパッチバージョン（末尾）を 1 つ上げる
 - BLE の Device Information Service（Firmware Revision）でも公開しているので、nRF Connect や Web ページで書き込み済みのバージョンを確認できる
@@ -200,7 +203,7 @@ probe-rs download --chip nRF52840_xxAA --binary-format hex vendor/s140_nrf52_7.3
 | サービス | キャラクタリスティック | 形式 |
 |---|---|---|
 | Device Information (0x180A) | Model Number (0x2A24) | 文字列（`SH-CONTROLLER-NRF52 (XIAO nRF52840)`） |
-| 〃 | Firmware Revision (0x2A26) | 文字列（例: `0.0.9`） |
+| 〃 | Firmware Revision (0x2A26) | 文字列（例: `0.0.10`） |
 | Device Status `bf1d0100-…` | ADC 電圧 `bf1d0101-…` | u16 LE [mV]（測定端子の電圧） |
 | 〃 | ADC 生値 `bf1d0102-…` | i16 LE（12bit、フルスケール 3.6V） |
 
@@ -306,7 +309,7 @@ python3 tools/third_party_licenses.py fw-xiao-rp2040 thumbv6m-none-eabi licenses
    - ✅ 設定データの解析・キー変換ロジック（`shared`、ホストでテスト済み）
    - ✅ 設定の保存と設定モード（sh-config から書き込み）
    - ✅ BLE HID キーボード、LESC ペアリング、ペアリング情報の保存
-   - ✅ XIAO nRF52840 Sense の IMU（ジャイロ）による回転入力（回転ボタン）。ジェスチャーは未実装
+   - ✅ XIAO nRF52840 Sense の IMU（ジャイロ）による回転入力（回転ボタン）とジェスチャー（ジェスチャーは実機確認待ち）
 3. sh-config と合わせた機能追加
 4. Pico W（cyw43 + TrouBLE）対応。BLE 部分は別実装、`shared` のロジックとプロトコル定義を共有
 5. USB HID（XIAO RP2040）+ 設定用の Vendor レポート + WebHID（基本動作は実機で確認済み）
