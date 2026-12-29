@@ -1,21 +1,22 @@
 //! USB HID（キーボード + 設定用レポート）。
 //!
-//! C++ 版は 1 つの HID インターフェースにキーボードと設定用レポートを同居させていたが、ここでは 2 つに分けている。
-//! 1 つに同居した構成では、iPad でキーボードとして入力できなかったため（分けると入力できることを実機で確認）。
+//! キーボードと設定用で HID インターフェースを分けている。1 つに同居させると、iPad でキーボードとして
+//! 入力できなかったため（分けると入力できることを実機で確認）。
 //!
 //! | 番号 | 用途 | レポート ID | エンドポイント |
 //! |---|---|---|---|
 //! | 0 | キーボード（Boot キーボード対応） | なし | IN |
 //! | 1 | sh-config からの設定用 | 0x66 | IN / OUT |
 //!
-//! 次の値は C++ 版（`usb_descriptors.c`、TinyUSB）と同じ。**変えない。**
+//! 次の値は**変えない**（sh-config がこのデバイスを見つけ、設定をやり取りするために使う。
+//! OS も、これらの値で「前につないだものと同じデバイス」と見分ける）。
 //!
 //! - VID 0xCAFE / PID 0x4004（sh-config は `vendorId: 0xcafe` で探す）
 //! - 製造者 "SH-Con"、製品 "SH-Controller v2"、シリアル番号 = フラッシュの固有 ID（16 進 16 文字）
 //! - 設定用レポートの ID（0x66）・大きさ（20 バイト）・中身
 //!
-//! bcdDevice（デバイスのバージョン番号）は C++ 版の 0x0100 から 0x0200 に上げている。構成が変わったことを
-//! OS に伝え、覚えている古い構成を使われにくくするため。
+//! USB の構成（インターフェースやレポート記述子）を変えたときは、bcdDevice（デバイスのバージョン番号、
+//! [`DEVICE_RELEASE`]）を上げる。構成が変わったことを OS に伝え、覚えている古い構成を使われにくくするため。
 //!
 //! タスク構成:
 //!   usb_task         … USB の列挙と制御転送（embassy-usb の UsbDevice::run）
@@ -46,9 +47,9 @@ bind_interrupts!(struct Irqs {
 
 type UsbDriver = Driver<'static, USB>;
 
-/// TinyUSB のテスト用 VID。C++ 版と同じ（sh-config がこの値で探す）
+/// TinyUSB のテスト用 VID（sh-config がこの値で探す）
 pub const VID: u16 = 0xCAFE;
-/// TinyUSB の自動計算（0x4000 | HID のビット）で C++ 版についていた値
+/// TinyUSB の決め方（0x4000 | HID のビット）に従った値
 pub const PID: u16 = 0x4004;
 
 /// デバイスのバージョン番号（BCD。0x0200 = 2.00）。USB の構成を変えたら上げる
@@ -56,13 +57,12 @@ const DEVICE_RELEASE: u16 = 0x0200;
 
 /// キーボードのレポートの大きさ: [修飾キー, 予約, キー 1〜6]。Boot プロトコルで決められた形と同じ
 const KEYBOARD_REPORT_SIZE: usize = 8;
-/// 設定用エンドポイントの最大パケットサイズ。C++ 版の `CFG_TUD_HID_EP_BUFSIZE`（0x32）と同じ
+/// 設定用エンドポイントの最大パケットサイズ（レポートの 21 バイトが 1 パケットに収まる）
 const CONFIG_MAX_PACKET_SIZE: u16 = 50;
-/// ホストが IN / OUT を見に来る周期 [ms]（C++ 版と同じ）
+/// ホストが IN / OUT を見に来る周期 [ms]
 const POLL_MS: u8 = 5;
 
-/// キーボードの HID レポート記述子。
-/// C++ 版（TinyUSB の TUD_HID_REPORT_DESC_KEYBOARD）からレポート ID を除いたもの
+/// キーボードの HID レポート記述子（Boot キーボードと同じ 8 バイトの形。レポート ID なし）
 #[rustfmt::skip]
 const KEYBOARD_REPORT_DESCRIPTOR: [u8; 65] = [
     0x05, 0x01,       // Usage Page (Generic Desktop)
@@ -101,8 +101,7 @@ const KEYBOARD_REPORT_DESCRIPTOR: [u8; 65] = [
 
 /// 設定用の HID レポート記述子（レポート ID 0x66、入出力とも 20 バイト）。
 ///
-/// C++ 版は Gamepad のコレクションの中に置いていたが、ゲームパッドと間違われないよう Vendor 定義にしている。
-/// sh-config はレポート ID だけを見るので、この違いは影響しないはず。
+/// ゲームパッドなどと間違われないよう、用途は Vendor 定義にしている。sh-config はレポート ID だけを見る。
 #[rustfmt::skip]
 const CONFIG_REPORT_DESCRIPTOR: [u8; 26] = [
     0x06, 0x00, 0xff, // Usage Page (Vendor 0xFF00)
@@ -214,7 +213,7 @@ async fn keyboard_in_task(mut writer: KeyboardWriter) -> ! {
 
         loop {
             let key = KEYS.receive().await;
-            // [修飾キー, 予約, キー 1〜6]。キーは 1 つだけ使う（C++ 版と同じ）
+            // [修飾キー, 予約, キー 1〜6]。キーは 1 つだけ使う
             let report: [u8; KEYBOARD_REPORT_SIZE] = [key.modifier, 0, key.key_code, 0, 0, 0, 0, 0];
             // PC がスリープ中は、PC が起きて読みに来るまでここで待つ（キーは送信待ちに残る）
             if let Err(e) = writer.write(&report).await {

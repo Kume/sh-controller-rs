@@ -1,7 +1,6 @@
 //! XIAO nRF52840 版 SH-CONTROLLER（BLE キーボード、SoftDevice S140 版）
 //!
-//! sh-controller-xiao（Arduino / Bluefruit 版）の移植。設定データの形式・BLE の UUID は同じなので、
-//! 今の sh-config からそのまま設定を書き込める。
+//! 設定は sh-config（Web Bluetooth）から書き込む。設定データの形式と BLE の UUID は sh-config と対になっているので変えない。
 //!
 //! 起動時のボタンで動作モードが決まる:
 //!

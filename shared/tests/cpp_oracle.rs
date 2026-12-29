@@ -1,4 +1,4 @@
-//! C++ 版ファームウェアの SHConfig と同じ結果になるかを確かめる。
+//! 前身の C++ 版ファームウェア（docs/cpp-differences.md）の SHConfig と同じ結果になるかを確かめる。
 //!
 //! `fixtures/config_cases.txt` の各設定バイナリを Rust 版で読み、[`ConfigDump`]（C++ 版の ToString と同じ形式）の
 //! 出力を、C++ 版で作った `fixtures/config_expected.txt` と比べる。期待値の作り方は `tools/cpp-oracle/run.sh`。

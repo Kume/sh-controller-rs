@@ -7,7 +7,7 @@
 //! | 0〜2 | 本体に直接つないだボタン D6 / D7 / D8（P1.11 / P1.12 / P1.13、押すと LOW） |
 //! | 3〜9 | パッド基板（I2C 0x19）のボタン 0〜6 |
 //!
-//! パッド基板は D4 = SDA（P0.04）、D5 = SCL（P0.05）の I2C につなぐ。C++ 版（Arduino の Wire）と同じ 100kHz。
+//! パッド基板は D4 = SDA（P0.04）、D5 = SCL（P0.05）の I2C につなぐ。100kHz、内蔵プルアップあり。
 
 use defmt::{info, warn};
 use embassy_nrf::gpio::{Input, Pull};
@@ -27,7 +27,7 @@ pub const DIRECT_BUTTON_COUNT: usize = 3;
 
 /// パッド基板が応答しないときに待つ時間。応答がない間もキー処理を止めないため短くする
 const PAD_TIMEOUT: Duration = Duration::from_millis(5);
-/// 一度タイムアウトしたら、しばらく読みに行かない（C++ 版の RP2040 版と同じ考え方）
+/// 一度タイムアウトしたら、しばらく読みに行かない（10 回 ≒ 0.17 秒。毎回待つとキー処理が遅れるため）
 const PAD_RETRY_TICKS: u8 = 10;
 
 /// ある時点の入力

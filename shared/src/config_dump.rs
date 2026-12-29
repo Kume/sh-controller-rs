@@ -1,12 +1,8 @@
-//! 設定の中身を、C++ 版の `SHConfig::ToString` と同じ形式の文字列にする。
+//! 設定の中身を、人が読むための文字列にする。
 //!
 //! USB 版（RP2040）の ShowSettings 要求への応答に使う。sh-config は受け取った文字列をそのまま
-//! 開発者コンソールに出すだけなので、形式は C++ 版に合わせておく（改行は `\r\n`）。
-//! C++ 版と一致することは `tests/cpp_oracle.rs` で確かめている。
-//!
-//! C++ 版との違い: C++ 版は「ボタン（スティック）の設定ブロックがあるか」を覚えていて、無ければ ` Empty`
-//! と 1 行で出していた。Rust 版の [`Config`] はその区別を持たないので、全部空なら ` Empty` と出す。
-//! sh-config は空の組み合わせにブロックを書かないので、sh-config が書いた設定では結果は同じになる。
+//! 開発者コンソールに出す。改行は `\r\n`。ボタン（スティック）の設定が全部空の組み合わせは ` Empty` と 1 行で出す。
+//! 出力の形式は `tests/cpp_oracle.rs` で固定している。
 //!
 //! 使い方: `write!(out, "{}", ConfigDump(&config))`
 //!
@@ -19,7 +15,7 @@ use crate::config::{ButtonConfig, Config, KeyboardValue, PositiveAndNegative, St
 
 pub struct ConfigDump<'a>(pub &'a Config);
 
-/// C++ 版の `KeyboardValue::WriteLabelToStream` と同じ表記（例: `[Ctrl/Shift]4`、修飾なしなら `4`）
+/// キーの表記（例: `[Ctrl/Shift]4`、修飾なしなら `4`）
 struct KeyLabel(KeyboardValue);
 
 impl fmt::Display for KeyLabel {
@@ -110,7 +106,7 @@ fn write_button(f: &mut fmt::Formatter<'_>, button: &ButtonConfig) -> fmt::Resul
             Ok(())
         }
         ButtonConfig::Rotation(rotation) => {
-            // C++ 版の出力に閉じ括弧が無いのもそのまま再現している
+            // 閉じ括弧が無いのは意図どおり（tests/cpp_oracle.rs の期待値に合わせている）
             write!(f, "Rotation [lock:{}\r\n", if rotation.locks_axis { "enable" } else { "disable" })?;
             for ((axis, split), keys) in AXES.iter().zip(rotation.split_size).zip(&rotation.rotate) {
                 write!(f, "      {} : split-{}\r\n", axis, split)?;
@@ -153,7 +149,7 @@ mod tests {
     use super::*;
 
     #[test]
-    fn key_label_matches_cpp() {
+    fn key_label_format() {
         assert_eq!(KeyLabel(KeyboardValue::new(0, 4)).to_string(), "4");
         assert_eq!(KeyLabel(KeyboardValue::new(0x03, 4)).to_string(), "[Ctrl/Shift]4");
         assert_eq!(KeyLabel(KeyboardValue::new(0x0c, 0)).to_string(), "[Alt/Gui]0");

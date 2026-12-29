@@ -15,8 +15,8 @@ mod tests {
     use super::*;
 
     #[test]
-    fn converts_like_cpp_version() {
-        // C++ 版: imu.readFloatGyroX() / 300（readFloatGyroX は LSB × 0.07）
+    fn converts_raw_to_units() {
+        // 4286 LSB × 0.07 ≒ 300 dps = 1.0
         let units = gyro_raw_to_units([4286, -4286, 0], LSM6DS3_DPS_PER_LSB_2000, 300.0);
         assert!((units[0] - 1.0).abs() < 1e-3);
         assert!((units[1] + 1.0).abs() < 1e-3);
