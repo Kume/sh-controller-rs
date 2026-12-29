@@ -1,0 +1,21 @@
+---
+source: sim/tests/snapshots.rs
+expression: "sim::snapshot::render(&rec, &options, &result)"
+input_file: recordings/synthetic-gyro-gesture.shrec.json
+---
+# title: ジャイロのジェスチャー: 向きごとのキー
+# config: AQAFAAAB/wMTCAAgAC0uAR0AYEEgLzABQFIABABAAAUAAQYCAwABIIABAgMEBQYHCAA=
+# samples: 192 ticks: 192
+  -------  seq=12     mark    x を +45 度（A）
+    0.417s seq=25     press   A
+  -------  seq=51     mark    離す
+    0.850s seq=51     release
+  -------  seq=57     mark    z を -45 度（Alt+B）
+    1.167s seq=70     press   Alt+B
+  -------  seq=96     mark    離す
+    1.600s seq=96     release
+  -------  seq=102    mark    x を -45 度（設定なし）
+  -------  seq=141    mark    離す
+  -------  seq=147    mark    x を +12 度（しきい値に届かない）
+  -------  seq=186    mark    離す
+# summary: 2 presses (A x1, Alt+B x1)

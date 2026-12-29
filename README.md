@@ -15,9 +15,9 @@ C++ 版のファームウェアを Rust に移植し、改良したものです�
 | PC などとの接続 | USB | Bluetooth（BLE） |
 | sh-config との接続 | WebHID（USB） | Web Bluetooth |
 | 設定の書き込み | いつでも書き込める。すぐに反映 | 設定モードで起動して書き込む。次に通常モードで起動したときに反映 |
-| ジャイロの回転入力 | なし | XIAO nRF52840 **Sense** のみ。ジェスチャーは未実装 |
+| ジャイロの入力（回転、ジェスチャー） | なし | XIAO nRF52840 **Sense** のみ |
 | 電池電圧の公開 | なし | あり |
-| 実機での確認 | キー入力（iPad / Windows / Mac）と設定の書き込み（Windows / Mac）を確認済み | 起動と Bluetooth 接続を確認済み（v0.0.3）。設定の保存、ジャイロなどは確認待ち |
+| 実機での確認 | キー入力（iPad / Windows / Mac）と設定の書き込み（Windows / Mac）を確認済み | 起動、Bluetooth 接続、ジェスチャーを確認済み。そのほかは確認待ち |
 | ソースコード | `fw-xiao-rp2040/` | `fw-xiao-nrf/` |
 | 詳しい説明 | **[docs/xiao-rp2040.md](docs/xiao-rp2040.md)** | **[docs/xiao-nrf.md](docs/xiao-nrf.md)** |
 
@@ -213,6 +213,6 @@ python3 tools/third_party_licenses.py fw-xiao-nrf thumbv7em-none-eabihf licenses
 ## 今後の予定
 
 - 共通: sh-config と合わせた機能追加
-- XIAO nRF52840: 実機での確認、ジェスチャー、乾電池用の残量換算と標準 Battery Service（電源構成が決まってから）
+- XIAO nRF52840: 実機での確認、乾電池用の残量換算と標準 Battery Service（電源構成が決まってから）
 - Pico W（cyw43 + TrouBLE）対応。BLE 部分は別実装にし、`shared` のロジックとプロトコル定義を共有する。
   Host（TrouBLE）は Bluetooth SIG 未認証
