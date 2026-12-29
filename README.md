@@ -1,7 +1,7 @@
 # sh-controller-rs
 
-ボタンとスティックのキー入力デバイス SH-CONTROLLER 用のファームウェア（Rust + Embassy）。
-キーの割り当ては、ブラウザの設定ツール [sh-config](https://github.com/fuzzilia/sh-config) から書き込む。
+ボタンとスティックのキー入力デバイス SH-CONTROLLER 用のファームウェア（Rust + Embassy）です。
+キーの割り当ては、ブラウザの設定ツール [sh-config](https://github.com/fuzzilia/sh-config) から書き込みます。
 
 ## ファームウェアの種類
 
@@ -16,10 +16,10 @@
 | ソースコード | `fw-xiao-rp2040/` | `fw-xiao-nrf/` |
 | 詳しい説明 | **[docs/xiao-rp2040.md](docs/xiao-rp2040.md)** | **[docs/xiao-nrf.md](docs/xiao-nrf.md)** |
 
-入力の処理（`shared/`）と設定データの形式は共通。この README には共通の内容を書き、
-LED の見方、書き込み方、仕様など、ボードごとの内容は上の「詳しい説明」に書く。
+入力の処理（`shared/`）と設定データの形式は共通です。この README には共通の内容を書き、
+LED の見方、書き込み方、仕様など、ボードごとの内容は上の「詳しい説明」に書いています。
 
-前身の C++ 版との違いと、入れ替えるときの注意は [docs/cpp-differences.md](docs/cpp-differences.md) にまとめている。
+前身の C++ 版との違いと、入れ替えるときの注意は [docs/cpp-differences.md](docs/cpp-differences.md) にまとめています。
 
 ## ボタンとスティック
 
@@ -35,7 +35,7 @@ LED の見方、書き込み方、仕様など、ボードごとの内容は上�
 
 ## ビルド
 
-CI（GitHub Actions）が push のたびに両方の UF2 を作るので、Actions の実行結果の Artifacts から取れる。手元で作る場合:
+CI（GitHub Actions）が push のたびに両方の UF2 を作るので、Actions の実行結果の Artifacts から取れます。手元で作る場合は、次のようにします。
 
 **XIAO RP2040**
 
@@ -58,10 +58,10 @@ python3 tools/elf2uf2.py target/thumbv7em-none-eabihf/release/fw-xiao-nrf fw-xia
     --hex vendor/s140_nrf52_7.3.0/s140_nrf52_7.3.0_softdevice.hex
 ```
 
-ボードへの書き込み方は [XIAO RP2040](docs/xiao-rp2040.md#書き込み) / [XIAO nRF52840](docs/xiao-nrf.md#書き込み) を参照。
+ボードへの書き込み方は [XIAO RP2040](docs/xiao-rp2040.md#書き込み) / [XIAO nRF52840](docs/xiao-nrf.md#書き込み) を参照してください。
 
-SWD デバッガ（Raspberry Pi Debug Probe、J-Link など）があれば、どちらも次の手順で書き込みとログ表示ができる。
-nRF 版は、先に SoftDevice が要ることがある（[手順](docs/xiao-nrf.md#swd-デバッガで書き込むとき)）。
+SWD デバッガ（Raspberry Pi Debug Probe、J-Link など）があれば、どちらも次の手順で書き込みとログ表示ができます。
+nRF 版は、先に SoftDevice が必要なことがあります（[手順](docs/xiao-nrf.md#swd-デバッガで書き込むとき)）。
 
 ```sh
 cargo install probe-rs-tools   # 初回のみ
@@ -69,11 +69,11 @@ cd fw-xiao-rp2040              # または fw-xiao-nrf
 cargo run --release
 ```
 
-テストはリポジトリのルートで `cargo test`（ボードは不要）。
+テストはリポジトリのルートで `cargo test` を実行します（ボードは不要です）。
 
 ## バージョン
 
-バージョンはファームウェアごとに分けて管理する。
+バージョンはファームウェアごとに分けて管理しています。
 
 | ファームウェア | バージョンを書く場所 |
 |---|---|
@@ -91,12 +91,12 @@ cargo run --release
   | ほかのブランチの CI | `<ファーム名>-v<バージョン>-<ブランチ名>-<ハッシュ>.uf2` | `<バージョン>-dev+<ハッシュ>` |
   | 手元 | 自分で付ける | `<バージョン>-dev` |
 
-  `<ファーム名>` は `fw-xiao-rp2040`、`fw-xiao-rp2040-tilt50`、`fw-xiao-nrf` のどれか。
-  tilt50 版のログでは、ファーム名は `fw-xiao-rp2040` のままで、CI のビルドならバージョンの末尾に `-tilt50` が付く
+  `<ファーム名>` は `fw-xiao-rp2040`、`fw-xiao-rp2040-tilt50`、`fw-xiao-nrf` のどれかです。
+  tilt50 版のログでは、ファーム名は `fw-xiao-rp2040` のままで、CI のビルドならバージョンの末尾に `-tilt50` が付きます。
 
 ## リリース（利用者への配布）
 
-利用者には GitHub Releases で配布する。タグを push すると、テストとビルドのあとに**下書き**のリリースができる。
+利用者には GitHub Releases で配布します。タグを push すると、テストとビルドのあとに**下書き**のリリースができます。
 
 1. リリースするファームウェアのバージョンを上げて main にマージする
 2. main のコミットにタグを付けて push する
@@ -114,8 +114,8 @@ cargo run --release
 
 3. GitHub の Releases に下書きができるので、説明を直して「Publish release」を押す。押すまで利用者には見えない
 
-タグの番号が `Cargo.toml` のバージョンと違うときや、main に入っていないコミットに付けたときは、リリースを作らずに失敗する。
-説明文のひな形は `.github/release-notes/` にある。
+タグの番号が `Cargo.toml` のバージョンと違うときや、main に入っていないコミットに付けたときは、リリースを作らずに失敗します。
+説明文のひな形は `.github/release-notes/` にあります。
 
 ## リポジトリの構成
 
@@ -174,8 +174,8 @@ sh-controller-rs/
 
 ## 入力の録画と再生（ロジック検討用）
 
-ジャイロやスティックの処理を変えたときの影響を、録画した入力で確かめるための仕組み。
-ファームウェアと同じ `shared` のコードを、ホスト（`cargo test`）とブラウザ（WASM）で動かす。
+ジャイロやスティックの処理を変えたときの影響を、録画した入力で確かめるための仕組みです。
+ファームウェアと同じ `shared` のコードを、ホスト（`cargo test`）とブラウザ（WASM）で動かします。
 
 - `cargo test` で `recordings/*.shrec.json` をすべて再生し、出たキーを `sim/tests/snapshots/` と比べる。
   ロジックを変えて結果が変わるとテストが失敗するので、`cargo insta review` で録画ごとの差分を見て承認する
@@ -183,11 +183,11 @@ sh-controller-rs/
 - 合成録画は `cargo run -p sim --example make_synthetic_recordings` で作り直せる
 - WASM: `wasm-pack build sim-wasm --target web --release` → `sim-wasm/pkg/`。CI の Artifacts にもある
 
-実機からの録画（設定モードの Debug Stream、自分用ビルドのみ）と sh-config のデバッグページはまだ無い。
+実機からの録画（設定モードの Debug Stream、自分用ビルドのみ）と sh-config のデバッグページはまだありません。
 
 ## ライセンス
 
-このリポジトリのコードは [MIT License](LICENSE)。ただし次のものは対象外で、それぞれのライセンスに従う。
+このリポジトリのコードは [MIT License](LICENSE) です。ただし次のものは対象外で、それぞれのライセンスに従います。
 
 - `vendor/s140_nrf52_7.3.0/`: Nordic の SoftDevice S140（[ライセンス](vendor/s140_nrf52_7.3.0/s140_nrf52_7.3.0_license-agreement.txt)）。
   Nordic の IC 上でのみ使用でき、改変・逆アセンブルは不可。nRF 版の UF2 にも含まれる
@@ -195,9 +195,9 @@ sh-controller-rs/
 
 ### UF2 / WASM を配布するとき
 
-依存ライブラリのライセンスは、配布物に著作権表示とライセンス文を添えることを求めている。
-CI の Artifacts には、次の 3 つを入れた `licenses/` フォルダが付く。**配布するときは UF2 だけを渡さず、このフォルダも一緒に渡す**
-（GitHub Releases に添付される zip には最初から入っている）。
+依存ライブラリのライセンスは、配布物に著作権表示とライセンス文を添えることを求めています。
+CI の Artifacts には、次の 3 つを入れた `licenses/` フォルダが付きます。**配布するときは UF2 だけを渡さず、このフォルダも一緒に渡してください**
+（GitHub Releases に添付される zip には最初から入っています）。
 
 | ファイル | 内容 |
 |---|---|
@@ -205,7 +205,7 @@ CI の Artifacts には、次の 3 つを入れた `licenses/` フォルダが�
 | `THIRD-PARTY-LICENSES.txt` | 依存ライブラリの一覧とライセンス文（nRF 版は S140 を含む） |
 | `RUST-STD-COPYRIGHT.html` | Rust の標準ライブラリの著作権表示 |
 
-手元で作る場合（リポジトリのルートで）:
+手元で作る場合は、リポジトリのルートで次を実行します。
 
 ```sh
 # XIAO RP2040
@@ -214,7 +214,7 @@ python3 tools/third_party_licenses.py fw-xiao-rp2040 thumbv6m-none-eabi licenses
 python3 tools/third_party_licenses.py fw-xiao-nrf thumbv7em-none-eabihf licenses
 ```
 
-依存を増やしたときに「ライセンス文が見つからない」と出たら、その crate の配布元で確認し、`tools/licenses/<crate 名>.txt` を足す。
+依存を増やしたときに「ライセンス文が見つからない」と出たら、その crate の配布元で確認し、`tools/licenses/<crate 名>.txt` を足してください。
 
 ## 今後の予定
 

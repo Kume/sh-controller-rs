@@ -1,14 +1,14 @@
 # C++ 版との違い
 
-このファームウェアは、次の C++ 版を Rust で作り直したもの。ここでは C++ 版と同じ点・違う点と、入れ替えるときの注意をまとめる。
-ファームウェア単体の仕様は [README](../README.md)、[xiao-rp2040.md](xiao-rp2040.md)、[xiao-nrf.md](xiao-nrf.md) とソースコードのコメントに書く。
+このファームウェアは、次の C++ 版を Rust で作り直したものです。ここでは C++ 版と同じ点・違う点と、入れ替えるときの注意をまとめます。
+ファームウェア単体の仕様は [README](../README.md)、[xiao-rp2040.md](xiao-rp2040.md)、[xiao-nrf.md](xiao-nrf.md) とソースコードのコメントに書いています。
 
 | このリポジトリ | 元の C++ 版 | 比較に使ったコミット |
 |---|---|---|
 | `fw-xiao-rp2040` | [fuzzilia/sh-controller-xiao-rp2040](https://github.com/fuzzilia/sh-controller-xiao-rp2040)（pico-sdk + TinyUSB） | `2d55f02` |
 | `fw-xiao-nrf` | [fuzzilia/sh-controller-xiao](https://github.com/fuzzilia/sh-controller-xiao)（Arduino + Bluefruit） | `1914bd9` |
 
-特に断りがないものは、両方のソースコードを読み比べた結果で、実機で 2 つを並べて比べたものではない。
+特に断りがないものは、両方のソースコードを読み比べた結果で、実機で 2 つを並べて比べたものではありません。
 
 ## 入れ替えるときの注意
 
@@ -17,7 +17,7 @@
 | RP2040 | 保存済みの設定をそのまま使える | 設定をそのまま使える（C++ 版は書き込みだけが 240 バイトまで。読む側に制限はない） |
 | nRF52840 | **設定は引き継がれない。** 保存の方式が違うため、sh-config から書き込み直す。ペアリングもやり直す | 設定とペアリングはやり直しになる見込み（未確認） |
 
-どちらも、今の sh-config をそのまま使える。
+どちらも、今の sh-config をそのまま使えます。
 
 ## 共通（`shared`）
 

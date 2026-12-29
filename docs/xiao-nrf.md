@@ -1,7 +1,7 @@
 # XIAO nRF52840 版
 
-BLE キーボード（HID over GATT）として動くファームウェア。XIAO nRF52840 と XIAO nRF52840 Sense で同じ UF2 を使う。
-両方のファームウェアに共通の内容は [README](../README.md) に書いている。
+BLE キーボード（HID over GATT）として動くファームウェアです。XIAO nRF52840 と XIAO nRF52840 Sense で同じ UF2 を使います。
+両方のファームウェアに共通の内容は [README](../README.md) に書いています。
 
 ## UF2 の種類
 
@@ -11,7 +11,7 @@ BLE キーボード（HID over GATT）として動くファームウェア。XIA
 
 ## 書き込み
 
-リセットボタンを素早く 2 回押すと USB ドライブが現れるので、UF2 をコピーする。コピーが終わると自動で再起動する。
+リセットボタンを素早く 2 回押すと USB ドライブが現れるので、UF2 をコピーします。コピーが終わると自動で再起動します。
 
 - UF2 には BLE スタックの SoftDevice S140 も入っている（ビルド時の `--hex`）。S140 が消えたボード（ほかの BLE スタックのファームを書いた後など）にも、これ 1 回で書き戻せる
 - S140 が入ったままのボードでは、同じ内容のページは書き換えがスキップされる
@@ -20,17 +20,17 @@ BLE キーボード（HID over GATT）として動くファームウェア。XIA
 
 ### SWD デバッガで書き込むとき
 
-probe-rs はアプリの領域（0x27000〜）だけを書き換える。S140 が入っていない場合は、先に一度書いておく（リポジトリのルートで）:
+probe-rs はアプリの領域（0x27000〜）だけを書き換えます。S140 が入っていない場合は、先に一度リポジトリのルートで次を実行して書いておきます。
 
 ```sh
 probe-rs download --chip nRF52840_xxAA --binary-format hex vendor/s140_nrf52_7.3.0/s140_nrf52_7.3.0_softdevice.hex
 ```
 
-起動直後に SoftDevice の RAM 不足で止まった場合は、ログに出る推奨アドレスに `memory.x` の RAM ORIGIN を合わせる。
+起動直後に SoftDevice の RAM 不足で止まった場合は、ログに出る推奨アドレスに `memory.x` の RAM ORIGIN を合わせてください。
 
 ## 設定の書き込み
 
-起動時（リセット直後）に押しているボタンでモードが変わる。設定は、設定モードで起動して sh-config から書き込む。
+起動時（リセット直後）に押しているボタンでモードが変わります。設定は、設定モードで起動して sh-config から書き込みます。
 
 | 起動時に押すボタン | モード | BLE 名 |
 |---|---|---|
@@ -56,7 +56,7 @@ probe-rs download --chip nRF52840_xxAA --binary-format hex vendor/s140_nrf52_7.3
 | 設定モードで接続中 | 紫を長めに 1 回点灯、2 秒周期 |
 | 異常停止（panic） | 赤が速く点滅し続ける |
 
-充電 LED（赤、USB 端子の横）は充電 IC が直接点灯させるもので、ファームウェアとは関係ない。
+充電 LED（赤、USB 端子の横）は充電 IC が直接点灯させるもので、ファームウェアとは関係ありません。
 
 ## 仕様
 
@@ -68,7 +68,7 @@ probe-rs download --chip nRF52840_xxAA --binary-format hex vendor/s140_nrf52_7.3
 | 受け付ける機種 | v2 右手用（0x0003）/ 左手用（0x0004）、ジャイロ付きの右手用（0x0005）/ 左手用（0x0006） |
 | ピン | ボタン D6 / D7 / D8、パッド基板 I2C（SDA D4、SCL D5）、電池電圧の測定 A0（P0.02） |
 
-nrf-softdevice は、LESC と Long Write に対応させた[フォーク](https://github.com/Kume/nrf-softdevice/tree/claude/awesome-tesla-lc00px)を使っている（ルートの `Cargo.toml` の `[patch]`）。
+nrf-softdevice は、LESC と Long Write に対応させた[フォーク](https://github.com/Kume/nrf-softdevice/tree/claude/awesome-tesla-lc00px)を使っています（ルートの `Cargo.toml` の `[patch]`）。
 
 ### BLE で読める値
 
@@ -83,11 +83,11 @@ nrf-softdevice は、LESC と Long Write に対応させた[フォーク](https:
 | Device Status `bf1d0100-…` | ADC 電圧 `bf1d0101-…` | u16 LE [mV]（測定端子の電圧） |
 | 〃 | ADC 生値 `bf1d0102-…` | i16 LE（12bit、フルスケール 3.6V） |
 
-測定端子は A0（P0.02）。
+測定端子は A0（P0.02）です。
 
 ## 電源と電池電圧の測定
 
-電源は **乾電池 + 昇圧** の想定。電池の種類に応じた換算（残量 %）は電源構成が決まってから入れる。
+電源は **乾電池 + 昇圧** の想定です。電池の種類に応じた換算（残量 %）は電源構成が決まってから入れます。
 
 - 測定端子: **A0（P0.02 / AIN0）**。**昇圧前**の乾電池の電圧（+ 側）をつなぐ。GND は共通にする
 - 端子に入れてよいのは VDD（3.3V）まで。乾電池 2 本（新品で最大約 3.2V）なら直結、3 本以上なら分圧が必要
