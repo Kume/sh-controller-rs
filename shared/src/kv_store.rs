@@ -213,10 +213,11 @@ mod tests {
     use super::*;
 
     const PAGE: usize = 4096;
-    /// XIAO nRF52840 の App Data 領域。CPP_OFFSET から後ろは C++ 版も使っていた
+    /// XIAO nRF52840 の App Data 領域。LITTLEFS_OFFSET から後ろは、Arduino（Bluefruit）のファームウェアが
+    /// ファイルシステム（LittleFS）に使う場所
     const BASE: u32 = 0xE_A000;
     const RANGE: Range<u32> = 0xE_A000..0xF_4000;
-    const CPP_OFFSET: usize = 0x3000;
+    const LITTLEFS_OFFSET: usize = 0x3000;
     const TOTAL: usize = 0xA000;
 
     #[derive(Debug, PartialEq)]
@@ -346,7 +347,7 @@ mod tests {
         }
     }
 
-    /// 他のファームウェアの残りデータのまね。128 バイト（C++ 版の LittleFS のブロック）ごとに、
+    /// 他のファームウェアの残りデータのまね。128 バイト（LittleFS のブロック）ごとに、
     /// 途中まで書いてあるか空き。値は乱数か 0
     fn pollute(data: &mut [u8], rng: &mut Rng) {
         let fill = [5, 20, 50, 100][rng.below(4)];
@@ -378,8 +379,8 @@ mod tests {
         let mut rng = Rng(0x1234_5678);
         for round in 0..200 {
             let mut data = vec![0xFF; TOTAL];
-            // 半分は C++ 版の場所だけ、残りは全体が汚れている
-            let start = if round % 2 == 0 { CPP_OFFSET } else { 0 };
+            // 半分は LittleFS の場所だけ、残りは全体が汚れている
+            let start = if round % 2 == 0 { LITTLEFS_OFFSET } else { 0 };
             pollute(&mut data[start..], &mut rng);
             let mut store = open(data);
             assert_eq!(load(&mut store, 0), None);
@@ -394,14 +395,14 @@ mod tests {
         let mut rng = Rng(0x1234_5678);
         let lost = (0..100).filter(|_| {
             let mut data = vec![0xFF; TOTAL];
-            pollute(&mut data[CPP_OFFSET..], &mut rng);
+            pollute(&mut data[LITTLEFS_OFFSET..], &mut rng);
             let mut store = store(data);
             block_on(store.save(0, &CONFIG)).is_ok() && load(&mut store, 0).as_deref() != Some(&CONFIG[..])
         });
         assert!(lost.count() > 0);
     }
 
-    /// Rust 版 → C++ 版 → Rust 版と書き換えた場合。前の Rust 版の設定がまだ残っていれば使える
+    /// このファーム → 他のファーム → このファームと書き換えた場合。前に保存した設定がまだ残っていれば使える
     #[test]
     fn works_after_switching_back_and_forth() {
         let mut rng = Rng(0x8765_4321);
@@ -409,7 +410,7 @@ mod tests {
             let mut store = open(vec![0xFF; TOTAL]);
             block_on(store.save(0, &CONFIG)).unwrap();
             let mut data = store.map.flash().data.clone();
-            pollute(&mut data[CPP_OFFSET..], &mut rng);
+            pollute(&mut data[LITTLEFS_OFFSET..], &mut rng);
             let mut store = open(data);
             assert_eq!(load(&mut store, 0).as_deref(), Some(&CONFIG[..]));
             assert_keeps_working(&mut store);

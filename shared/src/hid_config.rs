@@ -1,7 +1,7 @@
 //! USB 版（RP2040）の設定用 HID レポート（レポート ID 0x66）のやり取り。
 //!
-//! sh-config の `src/models/KeyConfigHidService.ts` と、C++ 版 RP2040 ファームウェアの `Hid.cpp` に合わせている。
-//! **番号や並びは変えない**（既存の sh-config からそのまま設定を書き込めるようにするため）。
+//! sh-config の `src/models/KeyConfigHidService.ts` と対になっている。
+//! **番号や並びは変えない**（公開済みの sh-config から設定を書き込めなくなるため）。
 //!
 //! どちら向きも 20 バイト固定（先頭のレポート ID を含めると 21 バイト）。
 //!
@@ -59,7 +59,7 @@ impl Request {
     /// OUT レポートを解釈する。`raw` は先頭のレポート ID を含めた 21 バイト。
     ///
     /// 大きさが違うもの、レポート ID が 0x66 でないもの（キーボードの LED 用レポートなど）、
-    /// 知らない要求は `None`（C++ 版と同じく無視する）。
+    /// 知らない要求は `None`（無視する）。
     pub fn parse(raw: &[u8]) -> Option<Self> {
         if raw.len() != REPORT_SIZE + 1 || raw[0] != REPORT_ID {
             return None;
@@ -112,7 +112,7 @@ pub fn save_reply(reply: SettingReply, error_code: u8) -> Report {
 }
 
 /// 設定が読めなかったときに SaveSettingsReply で返すエラーコード。
-/// 2〜4 は C++ 版の `SHConfig::Error` と同じ番号。5 以降は Rust 版で足したもの
+/// 番号は変えず、増やすときは後ろに足す
 pub fn config_error_code(error: ConfigError) -> u8 {
     match error {
         ConfigError::UnknownVersion(_) => 2,
@@ -123,12 +123,12 @@ pub fn config_error_code(error: ConfigError) -> u8 {
     }
 }
 
-/// DumpFlash で受け付けるブロック番号の最大（C++ 版と同じ。2MB のフラッシュの 4KB ブロック）
+/// DumpFlash で受け付けるブロック番号の最大（2MB のフラッシュを 4KB ごとに分けた最後のブロック）
 pub const MAX_DUMP_BLOCK: u16 = 0x01ff;
 /// DumpFlash の 1 ブロックの大きさ
 pub const DUMP_BLOCK_SIZE: usize = 0x1000;
 
-/// DumpFlash の応答の文字列（C++ 版の `DumpFlash` と同じ形式。16 進は 2 桁に満たないと空白で埋める）
+/// DumpFlash の応答の文字列（1 行に 16 バイト。16 進は 2 桁に満たないと空白で埋める）
 pub fn write_flash_dump(out: &mut impl fmt::Write, block: u16, data: &[u8]) -> fmt::Result {
     writeln!(out, "Flash Dump block={}", block)?;
     for row in data.chunks(16) {
@@ -140,7 +140,7 @@ pub fn write_flash_dump(out: &mut impl fmt::Write, block: u16, data: &[u8]) -> f
     Ok(())
 }
 
-/// DumpFlash のブロック番号が範囲外のときの文字列（C++ 版と同じ）
+/// DumpFlash のブロック番号が範囲外のときの文字列
 pub fn write_invalid_block(out: &mut impl fmt::Write, block: u16) -> fmt::Result {
     writeln!(out, "Invalid block number. {}", block)
 }
@@ -152,8 +152,7 @@ pub fn echo_reply(request: &Report) -> Report {
 
 /// 文字列を DebugMessage のレポートに分ける。
 ///
-/// 空の文字列でも 1 つ（続きなし）は返す。C++ 版は空の文字列のときは何も送らなかったが、
-/// sh-config 側は 1 つ受け取って空文字列を表示するだけなので影響はない。
+/// 空の文字列でも 1 つ（続きなし）は返す。
 ///
 /// Rust メモ: `impl Iterator<Item = Report>` は「Report を順に返す何か」を返すという意味（具体的な型は隠す）。
 /// TypeScript のジェネレーター関数の戻り値に近い。呼び出し側は `for report in debug_message(...)` で使う。
@@ -182,7 +181,7 @@ pub enum DataOutcome {
     Complete(usize),
 }
 
-/// 分割して送られてくる設定を組み立てる。C++ 版 `Hid.cpp` の SaveSettings の処理と同じ規則。
+/// 分割して送られてくる設定を組み立てる。
 pub struct SettingsReceiver {
     buffer: [u8; MAX_CONFIG_SIZE],
     /// 受け取る予定のサイズ。0 なら受信中ではない
@@ -209,7 +208,7 @@ impl SettingsReceiver {
     /// ヘッダーを受け取った
     pub fn header(&mut self, size: u16) -> SettingReply {
         if self.size != 0 || self.received_chunks != 0 {
-            // 受信の途中で新しいヘッダーが来た。C++ 版と同じく、受信を取りやめてエラーを返す
+            // 受信の途中で新しいヘッダーが来た。受信を取りやめてエラーを返す
             self.reset();
             return SettingReply::InvalidState;
         }

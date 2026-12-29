@@ -9,8 +9,8 @@
 //! | 0x0101 | ├ 電池測定端子の電圧 [mV] (u16 LE)   |
 //! | 0x0102 | └ 電池測定端子の ADC 生値 (i16 LE)   |
 //!
-//! キー設定の書き込みサービスだけは、既存の sh-config（Web Bluetooth）と互換にするため、
-//! C++ 版（sh-controller-xiao）と同じ UUID を使う（`KEY_CONFIG_*`）。
+//! キー設定の書き込みサービスだけは、この採番に従わない。sh-config（Web Bluetooth）が
+//! 探す UUID に合わせてある（`KEY_CONFIG_*`）。**変えない。**
 
 /// 128bit UUID を Bluetooth の表記順（ビッグエンディアン）で作る。
 const fn make(short: u16) -> [u8; 16] {
@@ -96,7 +96,7 @@ mod tests {
         // sh-config の src/models/KeyConfigService.ts と同じ値
         assert_eq!(fmt(KEY_CONFIG_SERVICE), "20FDDC1C-6B54-4523-A8DD-728B79F7525F".to_lowercase());
         assert_eq!(fmt(KEY_CONFIG_CHAR), "AE96F2AE-7485-4B8C-8E79-B353546A47EE".to_lowercase());
-        // C++ 版（KeyConfigService.cpp）のリトルエンディアンの配列と同じ
+        // BLE スタックに渡すリトルエンディアンの並び
         assert_eq!(to_le(KEY_CONFIG_SERVICE)[..4], [0x5F, 0x52, 0xF7, 0x79]);
         assert_eq!(to_le(KEY_CONFIG_CHAR)[..4], [0xEE, 0x47, 0x6A, 0x54]);
     }

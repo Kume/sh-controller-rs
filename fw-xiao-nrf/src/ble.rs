@@ -100,7 +100,7 @@ pub fn add_device_information_service(sd: &mut Softdevice) -> Result<(), Registe
 /// 起動ごとに違うランダムなアドレス（random static）を名乗る。設定モード用で、広告を始める前に呼ぶこと。
 ///
 /// 設定モードは通常モードとサービス構成が違う。同じアドレスのままだと、ペアリング済みの PC が
-/// 同じ機器とみなして自動で接続したり、覚えていたサービス構成を使ったりするおそれがある（C++ 版も同じ対策）。
+/// 同じ機器とみなして自動で接続したり、覚えていたサービス構成を使ったりするおそれがある。
 /// 変更は SoftDevice の RAM 上だけなので、次の起動では元の固定アドレスに戻る。
 pub fn set_random_address(sd: &Softdevice) {
     let mut bytes = [0; 6];

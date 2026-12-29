@@ -1,8 +1,7 @@
 //! XIAO RP2040 版 SH-CONTROLLER（USB キーボード）
 //!
-//! fuzzilia/sh-controller-xiao-rp2040（C++ / pico-sdk + TinyUSB 版）の移植。設定用の HID レポートの中身・
-//! 設定の保存場所と形式は C++ 版と同じで、C++ 版で書き込んだ設定もそのまま使える。
-//! USB の構成は C++ 版と違い、キーボードと設定用を別のインターフェースに分けている（usb.rs）。
+//! 設定は sh-config（WebHID）から書き込み、すぐに反映される。
+//! USB の HID インターフェースは、キーボードと設定用の 2 つに分けている（usb.rs）。
 //!
 //! 構成:
 //!   main ─┬─ usb::start    … USB の列挙、HID レポートの送受信（usb.rs）
@@ -38,7 +37,7 @@ use storage::{Storage, VALID_KEYPADS};
 
 pub const FIRMWARE_VERSION: &str = env!("FW_VERSION");
 
-/// 入力を読む周期。C++ 版 RP2040 のメインループ（10ms 待ち）と同じ
+/// 入力を読む周期
 const TICK: Duration = Duration::from_millis(10);
 
 /// 入力処理のパラメータ
@@ -70,7 +69,7 @@ async fn main(spawner: Spawner) {
     let p = embassy_rp::init(Default::default());
     info!("boot: fw-xiao-rp2040 v{}", FIRMWARE_VERSION);
 
-    // ---- LED: C++ 版と同じく消したまま（異常停止したときだけ赤が点滅する）----
+    // ---- LED: 消したまま（異常停止したときだけ赤が点滅する）----
     // ピンの設定を保つため、main が終わっても消えない static に置いておく
     static LEDS: StaticCell<led::Leds> = StaticCell::new();
     LEDS.init(led::Leds::new(p.PIN_17, p.PIN_16, p.PIN_25));
@@ -95,7 +94,7 @@ async fn main(spawner: Spawner) {
     spawner.spawn(unwrap!(input_task(reader, config)));
 }
 
-/// バイト列を大文字の 16 進文字列にする（pico-sdk の `pico_get_unique_board_id_string` と同じ表記）
+/// バイト列を大文字の 16 進文字列にする
 fn hex_upper(bytes: &[u8; 8]) -> heapless::String<16> {
     let mut s = heapless::String::new();
     for b in bytes {
@@ -114,7 +113,7 @@ async fn input_task(mut reader: InputReader, mut config: Config) -> ! {
     let mut dropping = false;
     loop {
         ticker.next().await;
-        // 設定が書き換えられたら、C++ 版と同じく処理の状態も作り直す
+        // 設定が書き換えられたら、処理の状態も作り直す
         if let Some(new_config) = NEW_CONFIG.try_take() {
             info!("config updated: {}", new_config);
             config = new_config;

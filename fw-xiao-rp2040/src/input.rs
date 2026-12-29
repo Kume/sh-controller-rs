@@ -7,7 +7,7 @@
 //! | 0〜2 | 本体に直接つないだボタン D6 / D7 / D8（GPIO0 / GPIO1 / GPIO2、押すと LOW） |
 //! | 3〜9 | パッド基板（I2C 0x19）のボタン 0〜6 |
 //!
-//! パッド基板は D4 = SDA（GPIO6）、D5 = SCL（GPIO7）の I2C1 につなぐ。C++ 版と同じ 400kHz、内蔵プルアップあり。
+//! パッド基板は D4 = SDA（GPIO6）、D5 = SCL（GPIO7）の I2C1 につなぐ。400kHz、内蔵プルアップあり。
 
 use defmt::{info, warn};
 use embassy_rp::gpio::{Input, Pull};
@@ -25,9 +25,9 @@ bind_interrupts!(struct Irqs {
 /// 本体に直接つないだボタンの数
 pub const DIRECT_BUTTON_COUNT: usize = 3;
 
-/// パッド基板が応答しないときに待つ時間（C++ 版と同じ 30ms）
+/// パッド基板が応答しないときに待つ時間
 const PAD_TIMEOUT: Duration = Duration::from_millis(30);
-/// 一度読めなかったら、しばらく読みに行かない（C++ 版と同じ 10 回）
+/// 一度読めなかったら、しばらく読みに行かない（10 回 = 約 0.1 秒。毎回待つとキー処理が遅れるため）
 const PAD_RETRY_TICKS: u8 = 10;
 
 /// ある時点の入力
@@ -75,7 +75,7 @@ impl InputReader {
     pub fn new(direct: DirectButtons, i2c: Peri<'static, I2C1>, sda: Peri<'static, PIN_6>, scl: Peri<'static, PIN_7>) -> Self {
         let mut config = i2c::Config::default();
         config.frequency = 400_000;
-        // C++ 版と同じく内蔵プルアップも有効にする
+        // 外付けのプルアップがない基板でも動くよう、内蔵プルアップも有効にする
         config.sda_pullup = true;
         config.scl_pullup = true;
         let i2c = I2c::new_async(i2c, scl, sda, Irqs, config);
