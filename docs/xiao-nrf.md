@@ -1,6 +1,6 @@
 # XIAO nRF52840 版
 
-BLE キーボード（HID over GATT）として動くファームウェアです。まだ開発中で、実機での確認が終わっていない機能があります。
+BLE キーボード（HID over GATT）として動くファームウェアです。
 XIAO nRF52840 と XIAO nRF52840 Sense で同じ UF2 を使います。
 両方のファームウェアに共通の内容は [README](../README.md) に書いています。
 
