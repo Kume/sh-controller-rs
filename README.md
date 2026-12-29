@@ -37,6 +37,9 @@ nrf-softdevice は LESC と Long Write に対応させた[フォーク](https://
 | 3〜9 | パッド基板（I2C アドレス 0x19、SDA = D4、SCL = D5）のボタン 0〜6 |
 | スティック 0 | パッド基板のスティック |
 
+組み合わせボタンを通常ボタンより先に離した場合、押したままの通常ボタンは一度離すまで何も送らない（方向キーのスティックも同じ）。
+C++ 版では単独側のキーが入力されていた。組み合わせボタンを後から押した場合の動きは C++ 版と同じ。
+
 BLE スタックはボードごとに別実装にする方針:
 
 | ボード | BLE スタック | Bluetooth SIG 認証 |
@@ -147,14 +150,14 @@ probe-rs download --chip nRF52840_xxAA --binary-format hex vendor/s140_nrf52_7.3
 
 バージョンはルートの `Cargo.toml` の `[workspace.package] version` で一元管理する（0.0.1 から開始）。
 
-- UF2 のファイル名、起動時のログ（`boot: fw-xiao-nrf v0.0.8`）、BLE の Firmware Revision に入る
-- 番号だけの `0.0.8` を名乗るのは、main の CI ビルドだけ。ほかのビルドは次のように見分けられる
+- UF2 のファイル名、起動時のログ（`boot: fw-xiao-nrf v0.0.9`）、BLE の Firmware Revision に入る
+- 番号だけの `0.0.9` を名乗るのは、main の CI ビルドだけ。ほかのビルドは次のように見分けられる
 
   | ビルド | UF2 のファイル名 | ログと Firmware Revision |
   |---|---|---|
-  | main の CI | `fw-xiao-nrf-v0.0.8.uf2` | `0.0.8` |
-  | ほかのブランチの CI | `fw-xiao-nrf-v0.0.8-<ブランチ名>-<ハッシュ>.uf2` | `0.0.8-dev+<ハッシュ>` |
-  | 手元 | 自分で付ける | `0.0.8-dev` |
+  | main の CI | `fw-xiao-nrf-v0.0.9.uf2` | `0.0.9` |
+  | ほかのブランチの CI | `fw-xiao-nrf-v0.0.9-<ブランチ名>-<ハッシュ>.uf2` | `0.0.9-dev+<ハッシュ>` |
+  | 手元 | 自分で付ける | `0.0.9-dev` |
 
 - 上げるタイミング: 当面は更新のたびにパッチバージョン（末尾）を 1 つ上げる
 - BLE の Device Information Service（Firmware Revision）でも公開しているので、nRF Connect や Web ページで書き込み済みのバージョンを確認できる
@@ -182,7 +185,7 @@ probe-rs download --chip nRF52840_xxAA --binary-format hex vendor/s140_nrf52_7.3
 | サービス | キャラクタリスティック | 形式 |
 |---|---|---|
 | Device Information (0x180A) | Model Number (0x2A24) | 文字列（`SH-CONTROLLER-NRF52 (XIAO nRF52840)`） |
-| 〃 | Firmware Revision (0x2A26) | 文字列（例: `0.0.8`） |
+| 〃 | Firmware Revision (0x2A26) | 文字列（例: `0.0.9`） |
 | Device Status `bf1d0100-…` | ADC 電圧 `bf1d0101-…` | u16 LE [mV]（測定端子の電圧） |
 | 〃 | ADC 生値 `bf1d0102-…` | i16 LE（12bit、フルスケール 3.6V） |
 
