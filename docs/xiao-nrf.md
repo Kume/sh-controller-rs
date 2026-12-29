@@ -48,17 +48,17 @@ probe-rs download --chip nRF52840_xxAA --binary-format hex vendor/s140_nrf52_7.3
 
 ## LED
 
-| 状態 | パターン |
-|---|---|
-| 起動直後 | 赤 → 緑 → 青 を順に 1 回ずつ点灯 |
-| 接続待ち（ペアリング済みの相手を待つ） | 青を短く 1 回点滅、1 秒周期 |
-| ペアリング待ち（相手を記憶していない） | 青を短く 2 回点滅、1 秒周期 |
-| 接続中 | 緑を短く 2 回点滅、3 秒周期 |
-| 設定モードで接続待ち | 紫を短く 1 回点滅、1 秒周期 |
-| 設定モードで接続中 | 紫を長めに 1 回点灯、2 秒周期 |
-| 異常停止（panic） | 赤が速く点滅し続ける |
+点滅の図は、実際と同じ時間で動きます（起動直後の合図だけは、実際には 1 回で終わります）。
 
-充電 LED（赤、USB 端子の横）は充電 IC が直接点灯させるもので、ファームウェアとは関係ありません。
+| 状態 | 点滅 | パターン |
+|---|---|---|
+| 起動直後 | <img src="images/led-startup.gif" width="48" height="48" alt=""> | 赤 → 緑 → 青 を順に 1 回ずつ点灯 |
+| 接続待ち（ペアリング済みの相手を待つ） | <img src="images/led-advertising.gif" width="48" height="48" alt=""> | 青を短く 1 回点滅、1 秒周期 |
+| ペアリング待ち（相手を記憶していない） | <img src="images/led-pairing.gif" width="48" height="48" alt=""> | 青を短く 2 回点滅、1 秒周期 |
+| 接続中 | <img src="images/led-connected.gif" width="48" height="48" alt=""> | 緑を短く 2 回点滅、3 秒周期 |
+| 設定モードで接続待ち | <img src="images/led-config-advertising.gif" width="48" height="48" alt=""> | 紫を短く 1 回点滅、1 秒周期 |
+| 設定モードで接続中 | <img src="images/led-config-connected.gif" width="48" height="48" alt=""> | 紫を長めに 1 回点灯、2 秒周期 |
+| 異常停止（panic） | <img src="images/led-panic.gif" width="48" height="48" alt=""> | 赤が速く点滅し続ける |
 
 ## 仕様
 

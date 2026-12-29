@@ -151,7 +151,8 @@ sh-controller-rs/
 ├── docs/
 │   ├── xiao-rp2040.md   XIAO RP2040 版の説明
 │   ├── xiao-nrf.md      XIAO nRF52840 版の説明
-│   └── cpp-differences.md   前身の C++ 版との違い
+│   ├── cpp-differences.md   前身の C++ 版との違い
+│   └── images/          LED の点滅の図（tools/led_gifs.py で作る）
 ├── recordings/        入力の録画（*.shrec.json）。形式は recordings/README.md
 ├── web/
 │   └── battery-viewer.html   Web Bluetooth で電池電圧などを確認するページ（nRF 版用）
@@ -159,6 +160,7 @@ sh-controller-rs/
 └── tools/
     ├── elf2uf2.py       ELF (+HEX) → UF2 変換（依存なし）
     ├── third_party_licenses.py   配布物に添えるライセンス一覧を作る
+    ├── led_gifs.py      LED の点滅の図を作る（Pillow が要る）
     ├── licenses/        ライセンス文が同梱されていない crate の補い
     └── cpp-oracle/      C++ 版ファームウェアの SHConfig で比較テストの期待値を作る（g++ が要る）
 ```
