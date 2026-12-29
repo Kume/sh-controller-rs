@@ -1,6 +1,7 @@
 # XIAO nRF52840 版
 
-BLE キーボード（HID over GATT）として動くファームウェアです。XIAO nRF52840 と XIAO nRF52840 Sense で同じ UF2 を使います。
+BLE キーボード（HID over GATT）として動くファームウェアです。まだ開発中で、実機での確認が終わっていない機能があります。
+XIAO nRF52840 と XIAO nRF52840 Sense で同じ UF2 を使います。
 両方のファームウェアに共通の内容は [README](../README.md) に書いています。
 
 ## UF2 の種類
@@ -42,6 +43,7 @@ probe-rs download --chip nRF52840_xxAA --binary-format hex vendor/s140_nrf52_7.3
 - 設定は保存だけされ、反映は次に通常モードで起動したとき
 - 設定モードの BLE アドレスは起動ごとにランダム。ペアリング済みの PC が `SH-CON2` と同じ機器だと思わないようにするため。通常モードのアドレスは固定
 - 設定は最大 512 バイトまで保存できる
+- 設定がない・壊れている場合は、本体のボタン D6 / D7 / D8 = `a` / `b` / `c` で動く
 - 壊れた設定データは保存しない（今までの設定が残る）
 
 ## LED
@@ -66,7 +68,7 @@ probe-rs download --chip nRF52840_xxAA --binary-format hex vendor/s140_nrf52_7.3
 | ペアリング | LE Secure Connections（Just Works）、相手 1 台を記憶 |
 | 設定・ペアリング情報の保存場所 | フラッシュの 0xEA000〜0xF4000 |
 | 受け付ける機種 | v2 右手用（0x0003）/ 左手用（0x0004）、ジャイロ付きの右手用（0x0005）/ 左手用（0x0006） |
-| ピン | ボタン D6 / D7 / D8、パッド基板 I2C（SDA D4、SCL D5）、電池電圧の測定 A0（P0.02） |
+| ピン | 本体のボタン D6 / D7 / D8（押すと GND に落ちる、内蔵プルアップ）、パッド基板 I2C（SDA D4、SCL D5、アドレス 0x19）、電池電圧の測定 A0（P0.02） |
 
 nrf-softdevice は、LESC と Long Write に対応させた[フォーク](https://github.com/Kume/nrf-softdevice/tree/claude/awesome-tesla-lc00px)を使っています（ルートの `Cargo.toml` の `[patch]`）。
 
