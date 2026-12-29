@@ -1,14 +1,14 @@
 # 入力の録画（`*.shrec.json`）
 
-ここに置いた録画は `cargo test` ですべて再生され、結果が `sim/tests/snapshots/` と比べられる。
-処理ロジックの回帰テストにしたい録画は、ここにコミットする。
+ここに置いた録画は `cargo test` ですべて再生され、結果が `sim/tests/snapshots/` と比べられます。
+処理ロジックの回帰テストにしたい録画は、ここにコミットします。
 
-今あるのは `cargo run -p sim --example make_synthetic_recordings` で作った合成録画（`synthetic-*`）だけ。
+今あるのは `cargo run -p sim --example make_synthetic_recordings` で作った合成録画（`synthetic-*`）だけです。
 
 ## 形式 v1
 
-1 つの録画 = 1 つの JSON。生値は整数のまま、列ごとの配列で持つ（換算は再生側で行う）。
-定義は `sim/src/recording.rs`。
+1 つの録画 = 1 つの JSON です。生値は整数のまま、列ごとの配列で持ちます（換算は再生側で行います）。
+定義は `sim/src/recording.rs` です。
 
 ```json
 {
@@ -56,7 +56,7 @@
 
 ## 再生のオプション
 
-`sim::SimOptions`（WASM では JSON 文字列で渡す。省略した項目は既定値）。
+`sim::SimOptions` で指定します（WASM では JSON 文字列で渡します。省略した項目は既定値になります）。
 
 ```json
 {
