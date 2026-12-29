@@ -7,7 +7,6 @@
 //! | 起動時に押すボタン | モード |
 //! |---|---|
 //! | D6 または D7（ボタン 0 / 1） | 設定モード: "SH-CONF" として広告し、sh-config から設定を受け取る |
-//! | D8（ボタン 2） | ペアリングモード: 新しい相手を待つ。ペアリングに成功したら、そちらに乗り換える |
 //! | なし | 通常モード: "SH-CON2" という BLE キーボードとして動く |
 //!
 //! BLE スタックは Nordic の SoftDevice S140 v7.3.0（Bluetooth SIG 認証済み、QDID 138767）。
@@ -42,7 +41,6 @@ use embassy_nrf::{bind_interrupts, saadc};
 use defmt::warn;
 use embassy_sync::mutex::Mutex;
 use nrf_softdevice::Softdevice;
-use shared::bond_record::SERIALIZED_MAX;
 use shared::config::{Config, KeypadId, MAX_CONFIG_SIZE};
 use static_cell::StaticCell;
 use defmt_rtt as _;
@@ -60,7 +58,6 @@ pub const VALID_KEYPADS: &[KeypadId] = &[
 #[derive(Clone, Copy, PartialEq, Eq, defmt::Format)]
 enum Mode {
     Keyboard,
-    Pairing,
     Config,
 }
 
@@ -112,8 +109,6 @@ async fn main(spawner: Spawner) {
     embassy_time::Timer::after_millis(10).await;
     let mode = if buttons.is_pressed(0) || buttons.is_pressed(1) {
         Mode::Config
-    } else if buttons.is_pressed(2) {
-        Mode::Pairing
     } else {
         Mode::Keyboard
     };
@@ -121,10 +116,12 @@ async fn main(spawner: Spawner) {
 
     // ---- BLE（SoftDevice S140）----
     let sd = Softdevice::enable(&ble::softdevice_config());
-
     if mode == Mode::Config {
         ble::set_random_address(sd);
-        info!("address = {:?}", nrf_softdevice::ble::get_address(sd));
+    }
+    info!("address = {:?}", nrf_softdevice::ble::get_address(sd));
+
+    if mode == Mode::Config {
         ble::set_device_name(sd, "SH-CONF");
         static SERVER: StaticCell<config_mode::ConfigServer> = StaticCell::new();
         let server = SERVER.init(unwrap!(config_mode::ConfigServer::new(sd)));
@@ -169,27 +166,11 @@ async fn main(spawner: Spawner) {
 
     // ペアリング情報
     static BONDER: StaticCell<bond::Bonder> = StaticCell::new();
-    let bond = if mode == Mode::Pairing {
-        // 前の相手は、新しい相手とのペアリングに成功したときに上書きする
-        info!("pairing mode: wait for a new peer");
-        None
-    } else {
-        let mut buf = [0u8; SERIALIZED_MAX];
+    let bonder = {
+        let mut buf = [0u8; bond::SERIALIZED_MAX];
         let len = storage.lock().await.load(Key::Bond, &mut buf).await;
-        len.and_then(|len| bond::Bond::load(&buf[..len]))
+        BONDER.init(bond::Bonder::new(len.map(|len| &buf[..len])))
     };
-    // 名乗るアドレス。相手はペアリングしたときのアドレスを探すので、覚えている相手がいれば同じものを使う
-    match &bond {
-        Some(bond) => {
-            if let Some(addr) = bond.own_addr() {
-                nrf_softdevice::ble::set_address(sd, &addr);
-            }
-        }
-        None => ble::set_random_address(sd),
-    }
-    let own_addr = nrf_softdevice::ble::get_address(sd);
-    info!("address = {:?}", own_addr);
-    let bonder = BONDER.init(bond::Bonder::new(bond, own_addr));
     spawner.spawn(unwrap!(bond::persist_task(bonder, storage)));
 
     // 入力

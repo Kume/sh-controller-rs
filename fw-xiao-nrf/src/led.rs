@@ -24,9 +24,9 @@ use embassy_time::{Duration, Timer};
 
 #[derive(Clone, Copy, PartialEq, Eq, defmt::Format)]
 pub enum LedState {
-    /// 接続待ち（アドバタイズ中）
+    /// ペアリング済みの相手がいる状態で接続待ち（新しい相手とのペアリングも受け付ける）
     Advertising,
-    /// ペアリングできる状態で接続待ち（ペアリング済みの相手がいないか、ペアリングモード）
+    /// ペアリング済みの相手がいない状態で接続待ち
     Pairing,
     /// セントラル（PC・スマホ）と接続中
     Connected,

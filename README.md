@@ -112,7 +112,6 @@ cargo run --release
 sh-controller-rs/
 ├── shared/            ボード非依存のロジック（no_std、ホストで cargo test 可）
 │   ├── adc.rs           ADC 生値 → 電圧 [mV] の変換
-│   ├── bond_record.rs   nRF 版のペアリング情報の保存形式
 │   ├── config.rs        設定データ（sh-config の形式）の解析
 │   ├── controller.rs    入力 → キー入力の変換
 │   ├── params.rs        処理ロジックの調整用パラメータ（ファームウェアは既定値のみ使う）
