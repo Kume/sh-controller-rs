@@ -23,7 +23,7 @@ use crate::led::{self, LedState};
 
 pub const DEVICE_NAME: &str = "SH-CON2";
 
-/// 入力を読む周期。C++ 版と同じく 60Hz（ジャイロの積分もこの周期が前提）
+/// 入力を読む周期。60Hz（ジャイロの積分もこの周期が前提）
 const TICK: Duration = Duration::from_hz(60);
 const TICK_S: f32 = 1.0 / 60.0;
 

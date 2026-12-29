@@ -1,6 +1,5 @@
 //! パッド基板（I2C アドレス 0x19）から読んだデータの解釈。
 //!
-//! C++ 版（sh-controller-xiao / sh-controller-xiao-rp2040 の `Input.cpp`）からの移植。
 //! パケットは 12 バイト:
 //!
 //! | バイト | 内容 |
@@ -37,7 +36,7 @@ impl PadState {
     pub fn parse(packet: &[u8; PACKET_SIZE]) -> Self {
         let mut buttons = 0;
         for (i, &b) in packet[1..=BUTTON_COUNT].iter().enumerate() {
-            // C++ 版は値をそのままシフトして OR していた。0 / 1 以外が来ても隣のビットを汚さないようにする
+            // 0 / 1 以外が来ても隣のビットを汚さないようにする
             if b != 0 {
                 buttons |= 1 << i;
             }

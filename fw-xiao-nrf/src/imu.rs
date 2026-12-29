@@ -3,8 +3,7 @@
 //! 基板内部の I2C（SDA = P0.07、SCL = P0.27）につながっていて、電源は P1.08 から供給する
 //! （Seeed の Arduino コアの variant.h より。実機では未確認）。
 //!
-//! 設定値は C++ 版が使っていた SparkFun ライブラリの既定値に合わせている:
-//! 測定範囲 ±2000 dps、出力レート 416Hz。
+//! 測定範囲 ±2000 dps、出力レート 416Hz で使う。
 
 use defmt::{info, warn};
 use embassy_nrf::gpio::{Level, Output, OutputDrive};
@@ -78,7 +77,7 @@ impl Imu {
         match with_timeout(TIMEOUT, self.twim.write_read(ADDRESS, &[REG_OUTX_L_G], &mut raw)).await {
             Ok(Ok(())) => {
                 let axis = |i: usize| i16::from_le_bytes([raw[i * 2], raw[i * 2 + 1]]);
-                // 換算式は再生ツールと共通（C++ 版と同じ dps / 300）
+                // 換算式は再生ツールと共通（300 dps を 1.0 とする）
                 Some(shared::imu::gyro_raw_to_units(
                     [axis(0), axis(1), axis(2)],
                     DPS_PER_LSB,

@@ -1,7 +1,7 @@
-//! 設定のフラッシュへの保存（C++ 版と同じ場所・同じ形式）。
+//! 設定のフラッシュへの保存。
 //!
-//! フラッシュ先頭から 0x1F0000 の 4KB に `shared::config_image` の形式で書く。C++ 版と同じなので、
-//! ファームウェアを C++ 版と入れ替えても設定が残る（C++ 版に戻した場合、240 バイトを超える設定は C++ 版の制限で読めない）。
+//! フラッシュ先頭から 0x1F0000 の 4KB に `shared::config_image` の形式で書く。
+//! **場所と形式は変えない**（ファームウェアを更新しても、利用者が保存した設定をそのまま使えるようにするため）。
 //!
 //! 書き込み中はフラッシュから命令を読めないため、embassy-rp が割り込みを止めて RAM 上のコードで書く。
 //! その間（4KB の消去で数十 ms）は USB も応答しないが、ホストは待ってくれる。
@@ -15,13 +15,13 @@ use shared::config_image::{self, IMAGE_SIZE};
 
 /// XIAO RP2040 のフラッシュの大きさ
 pub const FLASH_SIZE: usize = 2 * 1024 * 1024;
-/// 設定を置く場所（フラッシュ先頭からのオフセット）。memory.x と C++ 版の `SETTING_AREA_OFFSET` と同じ
+/// 設定を置く場所（フラッシュ先頭からのオフセット）。memory.x と同じ値にすること
 pub const CONFIG_OFFSET: u32 = 0x1F_0000;
 
-/// この基板で受け付ける設定のキーパッド ID（C++ 版 RP2040 と同じ。ジャイロ付きは受け付けない）
+/// この基板で受け付ける設定のキーパッド ID（この基板にはジャイロが無いので、ジャイロ付きは受け付けない）
 pub const VALID_KEYPADS: &[KeypadId] = &[KeypadId::ShControllerNrf52XiaoR, KeypadId::ShControllerNrf52XiaoL];
 
-/// 設定が無いときの機種（C++ 版と同じく左手用）
+/// 設定が無いときの機種（左手用）
 pub const DEFAULT_KEYPAD: KeypadId = KeypadId::ShControllerNrf52XiaoL;
 
 pub struct Storage {
@@ -39,7 +39,7 @@ impl Storage {
         Self { flash: Flash::new_blocking(flash) }
     }
 
-    /// フラッシュチップの固有 ID（USB のシリアル番号に使う。C++ 版の `pico_get_unique_board_id_string` と同じ値）
+    /// フラッシュチップの固有 ID（USB のシリアル番号に使う）
     pub fn unique_id(&mut self) -> [u8; 8] {
         let mut id = [0u8; 8];
         if self.flash.blocking_unique_id(&mut id).is_err() {

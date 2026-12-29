@@ -958,7 +958,7 @@ dependencies = [
 
 [[package]]
 name = "fw-xiao-rp2040"
-version = "0.0.9"
+version = "1.0.0"
 dependencies = [
  "cortex-m",
  "cortex-m-rt",

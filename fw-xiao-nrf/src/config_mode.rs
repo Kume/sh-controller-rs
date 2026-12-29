@@ -1,11 +1,10 @@
 //! 設定モード: sh-config（Web Bluetooth）からキー設定を受け取って保存する。
 //!
-//! C++ 版（sh-controller-xiao の `KeyConfigService.cpp`）と同じ UUID・同じ形式なので、
-//! 今の sh-config からそのまま書き込める。
+//! UUID と形式は sh-config と対になっているので変えない。
 //!
 //! - 設定データ全体を 1 つのキャラクタリスティックに Write する（最大 512 バイト）
 //! - MTU を超える長さは Long Write（Prepare Write + Execute Write）で届くので、ここで組み立てる
-//! - 解析できない設定は保存しない（C++ 版と同じく、書き込み自体はエラーにならない）
+//! - 解析できない設定は保存しない（書き込み自体はエラーにならない）
 //! - 保存した設定は、通常モードで起動し直したときに反映される
 
 use core::cell::RefCell;
