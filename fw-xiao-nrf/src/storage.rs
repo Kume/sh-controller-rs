@@ -57,14 +57,4 @@ impl Storage {
             }
         }
     }
-
-    pub async fn remove(&mut self, key: Key) -> bool {
-        match self.store.remove(key as u8).await {
-            Ok(()) => true,
-            Err(e) => {
-                warn!("storage: remove {} failed: {}", key, e);
-                false
-            }
-        }
-    }
 }

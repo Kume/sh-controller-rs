@@ -3,10 +3,10 @@
 //! - LE Secure Connections（LESC）でペアリングする。鍵交換（P-256 ECDH）は p256 crate で計算する
 //! - 入出力手段（画面・キー入力）がないので、方式は Just Works になる。盗聴には強いが、
 //!   ペアリングの瞬間の中間者攻撃は防げない
-//! - ペアリングする相手は 1 台だけ覚える。新しくペアリングすると上書きする
+//! - ペアリングする相手は 1 台だけ覚える。新しくペアリングすると、そちらに乗り換える
 //! - ペアリング情報（暗号鍵と CCCD の状態）はフラッシュに保存し、再起動後も再接続できるようにする
 
-use core::cell::{Cell, RefCell};
+use core::cell::RefCell;
 
 use defmt::{info, unwrap, warn};
 use embassy_sync::blocking_mutex::raw::CriticalSectionRawMutex;
@@ -71,7 +71,7 @@ impl Bond {
         Some(Self { master_id, key, peer_id: IdentityKey { irk, addr }, sys_attrs })
     }
 
-    /// ホワイトリスト（接続を受け付ける相手）の設定に使う
+    /// 相手を見分けるための情報
     pub fn peer_id(&self) -> IdentityKey {
         self.peer_id
     }
@@ -161,8 +161,6 @@ pub struct Bonder {
     secret_key: SecretKey,
     public_key: [u8; 64],
     bond: RefCell<Option<Bond>>,
-    /// ペアリング情報の消去を保存タスクに頼んでいる
-    erase_requested: Cell<bool>,
 }
 
 impl Bonder {
@@ -177,18 +175,11 @@ impl Bonder {
             }
             bond
         });
-        Self { secret_key, public_key, bond: RefCell::new(bond), erase_requested: Cell::new(false) }
+        Self { secret_key, public_key, bond: RefCell::new(bond) }
     }
 
     pub fn bond(&self) -> Option<Bond> {
         self.bond.borrow().clone()
-    }
-
-    /// 覚えている相手を忘れる（ペアリングモード）
-    pub fn forget(&self) {
-        *self.bond.borrow_mut() = None;
-        self.erase_requested.set(true);
-        PERSIST.signal(());
     }
 
     fn is_bonded_peer(&self, conn: &Connection) -> bool {
@@ -225,11 +216,15 @@ impl SecurityHandler for Bonder {
     fn on_bonded(&self, conn: &Connection, master_id: MasterId, key: EncryptionInfo, peer_id: IdentityKey) {
         info!("bond: bonded with {}", conn.peer_address());
         *self.bond.borrow_mut() = Some(Bond { master_id, key, peer_id, sys_attrs: Vec::new() });
-        self.erase_requested.set(false);
         PERSIST.signal(());
     }
 
-    fn get_key(&self, _conn: &Connection, master_id: MasterId) -> Option<EncryptionInfo> {
+    fn get_key(&self, conn: &Connection, master_id: MasterId) -> Option<EncryptionInfo> {
+        // LESC の master_id はどの相手でも 0 なので、アドレスでも見分ける。
+        // 乗り換える前の相手がつなぎに来たときは None を返し、鍵がもうないことを伝える
+        if !self.is_bonded_peer(conn) {
+            return None;
+        }
         self.bond.borrow().as_ref().and_then(|b| (b.master_id == master_id).then_some(b.key))
     }
 
@@ -270,23 +265,13 @@ impl SecurityHandler for Bonder {
 pub async fn persist_task(bonder: &'static Bonder, storage: &'static SharedStorage) -> ! {
     loop {
         PERSIST.wait().await;
-        let bond = bonder.bond();
-        let mut storage = storage.lock().await;
-        match bond {
-            Some(bond) => {
-                let mut buf = [0u8; SERIALIZED_MAX];
-                let len = bond.serialize(&mut buf);
-                if storage.save(Key::Bond, &buf[..len]).await {
-                    info!("bond: saved");
-                }
-            }
-            None if bonder.erase_requested.get() => {
-                if storage.remove(Key::Bond).await {
-                    info!("bond: erased");
-                }
-                bonder.erase_requested.set(false);
-            }
-            None => {}
+        let Some(bond) = bonder.bond() else {
+            continue;
+        };
+        let mut buf = [0u8; SERIALIZED_MAX];
+        let len = bond.serialize(&mut buf);
+        if storage.lock().await.save(Key::Bond, &buf[..len]).await {
+            info!("bond: saved");
         }
     }
 }

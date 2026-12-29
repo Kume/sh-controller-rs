@@ -1,8 +1,7 @@
 //! 通常モード: BLE キーボードとして動く。
 //!
 //! - 入力処理タスク（60Hz）がボタンとスティックを読み、`shared::controller` でキーに変換して [`hid::KEYS`] に積む
-//! - ペアリング済みの相手がいれば、その相手からだけ接続を受け付ける（ホワイトリスト）。
-//!   別の PC・スマホとペアリングし直すときは、D8 を押しながら起動する（ペアリングモード）
+//! - ペアリング済みの相手がいても、誰からでも接続とペアリングを受け付ける。新しくペアリングすると、そちらに乗り換える
 
 use defmt::{info, unwrap, warn};
 use embassy_futures::select::select3;
@@ -11,7 +10,7 @@ use nrf_softdevice::Softdevice;
 use nrf_softdevice::ble::advertisement_builder::{
     Flag, LegacyAdvertisementBuilder, LegacyAdvertisementPayload, ServiceList, ServiceUuid16,
 };
-use nrf_softdevice::ble::{gatt_server, peripheral, set_device_identities_list, set_whitelist};
+use nrf_softdevice::ble::{gatt_server, peripheral, set_device_identities_list};
 use shared::config::Config;
 use shared::controller::{Controller, KeyQueue, MotionSample};
 use shared::params::Params;
@@ -69,38 +68,30 @@ const fn adv_data(flags: &[Flag]) -> LegacyAdvertisementPayload {
         .build()
 }
 
-/// ペアリング待ちの広告。誰からでも見つけられる
-static ADV_DATA_PAIRABLE: LegacyAdvertisementPayload = adv_data(&[Flag::GeneralDiscovery, Flag::LE_Only]);
-/// ペアリング済みの相手だけを待つ広告。SoftDevice はホワイトリストと Discoverable のフラグの併用を認めず、
-/// 広告の開始が BLE_ERROR_GAP_DISCOVERABLE_WITH_WHITELIST で失敗するので、GeneralDiscovery を付けない
-static ADV_DATA_BONDED: LegacyAdvertisementPayload = adv_data(&[Flag::LE_Only]);
+/// 誰からでも見つけられる広告
+static ADV_DATA: LegacyAdvertisementPayload = adv_data(&[Flag::GeneralDiscovery, Flag::LE_Only]);
 
 static SCAN_DATA: [u8; 0] = [];
 
 pub async fn run(sd: &'static Softdevice, server: &KeyboardServer, bonder: &'static Bonder) -> ! {
     loop {
-        let mut config = peripheral::Config::default();
-        let adv_data: &[u8] = match bonder.bond() {
+        let config = peripheral::Config::default();
+        match bonder.bond() {
             Some(bond) => {
                 let id = bond.peer_id();
                 // 相手がランダムアドレス（RPA）を使う場合に備え、IRK を登録してアドレスを解決させる
                 let ids = if bond.has_irk() { core::slice::from_ref(&id) } else { &[] };
                 unwrap!(set_device_identities_list(sd, ids, None));
-                unwrap!(set_whitelist(sd, &[id.addr]));
-                config.filter_policy = peripheral::FilterPolicy::Both;
-                info!("[kbd] advertising (bonded peer only)");
+                info!("[kbd] advertising (bonded)");
                 led::set_state(LedState::Advertising);
-                &ADV_DATA_BONDED
             }
             None => {
-                unwrap!(set_whitelist(sd, &[]));
-                info!("[kbd] advertising (pairable)");
+                info!("[kbd] advertising (no bond)");
                 led::set_state(LedState::Pairing);
-                &ADV_DATA_PAIRABLE
             }
-        };
+        }
 
-        let adv = peripheral::ConnectableAdvertisement::ScannableUndirected { adv_data, scan_data: &SCAN_DATA };
+        let adv = peripheral::ConnectableAdvertisement::ScannableUndirected { adv_data: &ADV_DATA, scan_data: &SCAN_DATA };
         let conn = match peripheral::advertise_pairable(sd, adv, &config, bonder).await {
             Ok(conn) => conn,
             Err(e) => {

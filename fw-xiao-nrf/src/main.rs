@@ -7,7 +7,6 @@
 //! | 起動時に押すボタン | モード |
 //! |---|---|
 //! | D6 または D7（ボタン 0 / 1） | 設定モード: "SH-CONF" として広告し、sh-config から設定を受け取る |
-//! | D8（ボタン 2） | ペアリングモード: 覚えている相手を忘れて、通常モードで起動 |
 //! | なし | 通常モード: "SH-CON2" という BLE キーボードとして動く |
 //!
 //! BLE スタックは Nordic の SoftDevice S140 v7.3.0（Bluetooth SIG 認証済み、QDID 138767）。
@@ -59,7 +58,6 @@ pub const VALID_KEYPADS: &[KeypadId] = &[
 #[derive(Clone, Copy, PartialEq, Eq, defmt::Format)]
 enum Mode {
     Keyboard,
-    Pairing,
     Config,
 }
 
@@ -111,8 +109,6 @@ async fn main(spawner: Spawner) {
     embassy_time::Timer::after_millis(10).await;
     let mode = if buttons.is_pressed(0) || buttons.is_pressed(1) {
         Mode::Config
-    } else if buttons.is_pressed(2) {
-        Mode::Pairing
     } else {
         Mode::Keyboard
     };
@@ -176,10 +172,6 @@ async fn main(spawner: Spawner) {
         BONDER.init(bond::Bonder::new(len.map(|len| &buf[..len])))
     };
     spawner.spawn(unwrap!(bond::persist_task(bonder, storage)));
-    if mode == Mode::Pairing {
-        info!("pairing mode: forget bonded peer");
-        bonder.forget();
-    }
 
     // 入力
     let reader = input::InputReader::new(buttons, p.TWISPI0, p.P0_04, p.P0_05);
