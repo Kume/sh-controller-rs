@@ -6,11 +6,9 @@
 C++ 版のファームウェアを Rust に移植し、改良したものです。C++ 版との違いと、入れ替えるときの注意は
 [docs/cpp-differences.md](docs/cpp-differences.md) にまとめています。
 
-> **XIAO nRF52840 版はまだ開発中です。** 実機での確認が終わっていない機能があります。XIAO RP2040 版は 1.0.0 で、基本動作を実機で確認済みです。
-
 ## ファームウェアの種類
 
-| | XIAO RP2040 版 | XIAO nRF52840 版（開発中） |
+| | XIAO RP2040 版 | XIAO nRF52840 版 |
 |---|---|---|
 | PC などとの接続 | USB | Bluetooth（BLE） |
 | sh-config との接続 | WebHID（USB） | Web Bluetooth |
