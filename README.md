@@ -216,7 +216,12 @@ cd ..
 python3 tools/elf2uf2.py target/thumbv6m-none-eabi/release/fw-xiao-rp2040 fw-xiao-rp2040.uf2 --family rp2040
 ```
 
-CI でも push のたびに `fw-xiao-rp2040-v<バージョン>.uf2` が作られる。
+CI でも push のたびに次の 2 つが作られる。
+
+| UF2 | 用途 |
+|---|---|
+| `fw-xiao-rp2040-v<バージョン>.uf2` | 通常版。スティックは全倒しの約 77% で「倒した」とみなす（C++ 版と同じ） |
+| `fw-xiao-rp2040-tilt50-v<バージョン>.uf2` | スティックの値が小さい個体用。50% で「倒した」とみなす（4 方向 / 8 方向 / 回転とも）。手元では `cargo build --release --features tilt50` |
 
 書き込み: BOOT ボタンを押しながら RESET を押す（または BOOT を押しながら USB をつなぐ）と `RPI-RP2` ドライブが現れるので、
 UF2 をコピーする。C++ 版の UF2 に戻すのも同じ手順でできる。

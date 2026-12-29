@@ -26,6 +26,7 @@ use embassy_time::{Duration, Ticker};
 use shared::config::Config;
 use shared::config_dump::ConfigDump;
 use shared::controller::{Controller, KeyQueue};
+use shared::params::Params;
 use shared::hid_config::{
     self, DUMP_BLOCK_SIZE, DataOutcome, MAX_DUMP_BLOCK, Request, SettingReply, SettingsReceiver,
 };
@@ -39,6 +40,11 @@ pub const FIRMWARE_VERSION: &str = env!("FW_VERSION");
 
 /// 入力を読む周期。C++ 版 RP2040 のメインループ（10ms 待ち）と同じ
 const TICK: Duration = Duration::from_millis(10);
+
+/// 入力処理のパラメータ
+///
+/// Rust メモ: `cfg!(feature = "…")` は、そのフィーチャーを付けてビルドしたかどうかをコンパイル時に true / false にする。
+const PARAMS: Params = if cfg!(feature = "tilt50") { Params::TILT50 } else { Params::DEFAULT };
 
 /// 新しく保存された設定（config_task → input_task）
 ///
@@ -102,7 +108,7 @@ fn hex_upper(bytes: &[u8; 8]) -> heapless::String<16> {
 /// ボタン・スティックを読み、キーに変換して送信待ちに積む
 #[embassy_executor::task]
 async fn input_task(mut reader: InputReader, mut config: Config) -> ! {
-    let mut controller = Controller::new();
+    let mut controller = Controller::with_params(PARAMS);
     let mut queue = KeyQueue::new();
     let mut ticker = Ticker::every(TICK);
     let mut dropping = false;
@@ -112,7 +118,7 @@ async fn input_task(mut reader: InputReader, mut config: Config) -> ! {
         if let Some(new_config) = NEW_CONFIG.try_take() {
             info!("config updated: {}", new_config);
             config = new_config;
-            controller = Controller::new();
+            controller = Controller::with_params(PARAMS);
         }
         let inputs = reader.read().await;
         // RP2040 版にはジャイロが無い（ジャイロ付きの設定は受け付けていない）

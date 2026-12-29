@@ -118,3 +118,18 @@ jobs:
         with:
           name: fw-xiao-rp2040-v${{ steps.version.outputs.label }}
           path: fw-xiao-rp2040-v${{ steps.version.outputs.label }}.uf2
+
+      # スティックの値が小さい個体用（浅く倒しても反応する）。上のビルドと同じ場所に出力するので、UF2 を作った後に行う
+      - name: Build (tilt50)
+        working-directory: fw-xiao-rp2040
+        env:
+          FW_VERSION: ${{ steps.version.outputs.version }}-tilt50
+        run: cargo build --release --features tilt50
+      - name: Make UF2 (tilt50)
+        run: |
+          python3 tools/elf2uf2.py target/thumbv6m-none-eabi/release/fw-xiao-rp2040 \
+            "fw-xiao-rp2040-tilt50-v${{ steps.version.outputs.label }}.uf2" --family rp2040
+      - uses: actions/upload-artifact@v7
+        with:
+          name: fw-xiao-rp2040-tilt50-v${{ steps.version.outputs.label }}
+          path: fw-xiao-rp2040-tilt50-v${{ steps.version.outputs.label }}.uf2

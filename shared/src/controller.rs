@@ -621,6 +621,27 @@ mod tests {
         assert_eq!(h.tick(), [kv(0, 0x1f)]);
     }
 
+    /// スティックの値が小さい個体用のパラメータは、方向キーと回転の両方に効く
+    #[test]
+    fn tilt50_accepts_shallow_tilt() {
+        const TILT: f32 = 0.6; // 50% と約 77% の間
+        for (params, works) in [(Params::DEFAULT, false), (Params::TILT50, true)] {
+            let shallow = |h: &mut Harness, angle: f32| {
+                h.stick_to(angle);
+                h.inputs.stick = (h.inputs.stick.0 * TILT, h.inputs.stick.1 * TILT);
+                h.tick()
+            };
+            let mut h = Harness::new(HOLD);
+            h.controller = Controller::with_params(params);
+            assert_eq!(shallow(&mut h, 0.0), if works { vec![kv(0, 0x1e)] } else { vec![] });
+
+            let mut h = Harness::new(COMBO); // 回転 16 分割
+            h.controller = Controller::with_params(params);
+            assert_eq!(shallow(&mut h, 0.0), []);
+            assert_eq!(shallow(&mut h, 0.0625 * 1.5), if works { vec![kv(0, 0x2f), R] } else { vec![] });
+        }
+    }
+
     #[test]
     fn rotate_stick() {
         let mut h = Harness::new(COMBO); // 組み合わせなし: 回転 16 分割、+ = 0x2f, - = Shift+0x30
