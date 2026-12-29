@@ -60,7 +60,7 @@
 
 ```json
 {
-  "params": { "stickCenterThreshold": 0.6, "rotationHysteresis": 0.25, "gyroDpsPerUnit": 300 },
+  "params": { "stickCenterThreshold": 0.6, "rotationHysteresis": 0.25, "gyroDpsPerUnit": 300, "gestureThresholdDeg": 18 },
   "timeSpan": "fixed",
   "gaps": "hold",
   "config": null

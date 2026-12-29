@@ -36,6 +36,7 @@ pub struct ParamsOverride {
     pub stick_center_threshold: Option<f32>,
     pub rotation_hysteresis: Option<f32>,
     pub gyro_dps_per_unit: Option<f32>,
+    pub gesture_threshold_deg: Option<f32>,
 }
 
 impl ParamsOverride {
@@ -45,6 +46,7 @@ impl ParamsOverride {
             stick_center_threshold: self.stick_center_threshold.unwrap_or(d.stick_center_threshold),
             rotation_hysteresis: self.rotation_hysteresis.unwrap_or(d.rotation_hysteresis),
             gyro_dps_per_unit: self.gyro_dps_per_unit.unwrap_or(d.gyro_dps_per_unit),
+            gesture_threshold_deg: self.gesture_threshold_deg.unwrap_or(d.gesture_threshold_deg),
         }
     }
 
@@ -109,6 +111,10 @@ pub struct Trace {
     pub gyro_rotation_total: Vec<Option<[f32; 3]>>,
     pub gyro_rotation_count: Vec<Option<[i32; 3]>>,
     pub locked_axis: Vec<Option<u8>>,
+    /// ジェスチャーボタンを押してからの軸ごとの回転量 [度]
+    pub gesture_angle_deg: Vec<Option<[f32; 3]>>,
+    /// ジェスチャーで決まった軸
+    pub gesture_axis: Vec<Option<u8>>,
     pub stick_angle: Vec<Option<f32>>,
     pub stick_rotation_total: Vec<Option<f32>>,
     pub stick_rotation_count: Vec<Option<i32>>,
@@ -148,6 +154,7 @@ pub struct ParamsJson {
     pub stick_center_threshold: f32,
     pub rotation_hysteresis: f32,
     pub gyro_dps_per_unit: f32,
+    pub gesture_threshold_deg: f32,
 }
 
 impl From<Params> for ParamsJson {
@@ -156,6 +163,7 @@ impl From<Params> for ParamsJson {
             stick_center_threshold: p.stick_center_threshold,
             rotation_hysteresis: p.rotation_hysteresis,
             gyro_dps_per_unit: p.gyro_dps_per_unit,
+            gesture_threshold_deg: p.gesture_threshold_deg,
         }
     }
 }
@@ -257,6 +265,8 @@ pub fn simulate(rec: &Recording, options: &SimOptions) -> Result<SimResult, SimE
         trace.gyro_rotation_total.push(d.gyro_rotation.map(|r| r.total));
         trace.gyro_rotation_count.push(d.gyro_rotation.map(|r| r.count));
         trace.locked_axis.push(d.gyro_rotation.and_then(|r| r.locked_axis));
+        trace.gesture_angle_deg.push(d.gesture.map(|g| g.angle_deg));
+        trace.gesture_axis.push(d.gesture.and_then(|g| g.axis));
         trace.stick_angle.push(d.stick_rotation.map(|r| r.last_angle));
         trace.stick_rotation_total.push(d.stick_rotation.map(|r| r.total));
         trace.stick_rotation_count.push(d.stick_rotation.map(|r| r.count));
@@ -328,6 +338,17 @@ mod tests {
         };
         let slow = simulate(&rec, &options).unwrap();
         assert!(slow.keys.len() < base.keys.len());
+    }
+
+    #[test]
+    fn gesture_threshold_can_be_changed() {
+        let rec = load("synthetic-gyro-gesture");
+        let options = SimOptions {
+            params: ParamsOverride { gesture_threshold_deg: Some(1000.0), ..Default::default() },
+            ..Default::default()
+        };
+        assert!(!simulate(&rec, &SimOptions::default()).unwrap().keys.is_empty());
+        assert!(simulate(&rec, &options).unwrap().keys.is_empty());
     }
 
     #[test]

@@ -14,6 +14,7 @@ use sim::recording::{FORMAT_NAME, FORMAT_VERSION, GyroMeta, Mark, Meta, Recordin
 /// 右手用 (Sense)。R(0)・L(1) が組み合わせボタン。
 /// - 組み合わせなし: Z(2) = ジャイロ回転（軸ロック、x 8 分割 -/=、z 32 分割 Ctrl+Z/C）、スティック = 回転 16 分割（[ / Shift+]）
 /// - L: スティック = 8 方向
+/// - R: 上3(7) = ジェスチャー（x 正 = A、z 負 = Alt+B）
 const COMBO: &[u8] = &[
     1, 0, 5, 0, 0, 1, 255, 3, 19, 8, 0, 32, 0, 45, 46, 1, 29, 0, 96, 65, 32, 47, 48, 1, 64, 82, 0, 4, 0, 64, 0, 5, 0, 1,
     6, 2, 3, 0, 1, 32, 128, 1, 2, 3, 4, 5, 6, 7, 8, 0,
@@ -142,6 +143,8 @@ fn libm_sin2(x: f32) -> f32 {
 
 const BUTTON_Z: u16 = 1 << 2;
 const BUTTON_L: u16 = 1 << 1;
+const BUTTON_R: u16 = 1 << 0;
+const BUTTON_UP3: u16 = 1 << 7;
 
 fn gyro_x_lock_steps() -> Recording {
     // x は 8 分割なので、1 単位（300 dps × 1 秒）回すと 8 段進む。1 段 = 0.125 単位
@@ -184,6 +187,31 @@ fn gyro_split_point_jitter() -> Recording {
     b.hold(6, z);
     b.hold(6, idle);
     b.finish("ジャイロ回転ボタン: 分割点付近での小刻みな揺れ", COMBO, 0x0005, &["gyro", "hysteresis"])
+}
+
+fn gyro_gesture() -> Recording {
+    // 1 単位（300 dps × 1 秒）= 300 度
+    let deg = |d: f32| d / 300.0;
+    let mut b = Builder::new(true, 5);
+    let idle = Frame::default();
+    let r = Frame { buttons: BUTTON_R, ..idle };
+    let gesture = Frame { buttons: BUTTON_R | BUTTON_UP3, ..idle };
+    b.hold(6, idle);
+    for (label, axis, angle) in [
+        ("x を +45 度（A）", 0, 45.0),
+        ("z を -45 度（Alt+B）", 2, -45.0),
+        ("x を -45 度（設定なし）", 0, -45.0),
+        ("x を +12 度（しきい値に届かない）", 0, 12.0),
+    ] {
+        b.hold(6, r);
+        b.mark(label);
+        b.hold(3, gesture);
+        smooth_rotation(&mut b, 24, axis, deg(angle), gesture, [0.0; 3]);
+        b.hold(12, gesture);
+        b.mark("離す");
+    }
+    b.hold(6, idle);
+    b.finish("ジャイロのジェスチャー: 向きごとのキー", COMBO, 0x0005, &["gyro", "gesture"])
 }
 
 fn stick_four_direction_sweep() -> Recording {
@@ -266,6 +294,7 @@ fn main() {
         ("synthetic-gyro-x-lock-steps", gyro_x_lock_steps()),
         ("synthetic-gyro-split-point-jitter", gyro_split_point_jitter()),
         ("synthetic-gyro-gap", with_gap()),
+        ("synthetic-gyro-gesture", gyro_gesture()),
         ("synthetic-stick-four-direction-sweep", stick_four_direction_sweep()),
         ("synthetic-stick-rotation-circle", stick_rotation_circle()),
     ];

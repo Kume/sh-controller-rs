@@ -2,7 +2,11 @@
 //!
 //! - 押すたびに 1 つのキーレポート（修飾キー + キー 1 つ）を送る。離したときは `RELEASED` を送る
 //! - 通常ボタンは番号の小さいものが優先。押されているボタンに設定があればスティックは見ない
-//! - ジェスチャーは未実装で、何も送らない
+//!
+//! ジェスチャー: ボタンを押してからの回転量を軸ごとに足していき、最初にしきい値を超えた軸と向きに決める
+//! （同時に超えたら、最も大きく回した軸）。その向きのキーを押し、ボタンを離すまで押したままにする。
+//! 決まったあとは、ボタンを押し直すまで変わらない。決まった向きにキーの設定がなければ何も送らない。
+//! sh-config の `SHControllerManager.ts`（Joy-Con テスト画面）と同じ決め方。
 //!
 //! 組み合わせボタンを押したとき: 押したままの通常ボタンを、新しい組み合わせで解釈し直す。
 //!
@@ -15,7 +19,7 @@
 use heapless::Deque;
 
 use crate::config::{
-    ButtonConfig, Config, KeyboardValue, MAX_BUTTONS, MAX_STICKS, PositiveAndNegative, RotateButtonConfig, StickConfig,
+    ButtonConfig, Config, GestureButtonConfig, KeyboardValue, MAX_BUTTONS, MAX_STICKS, PositiveAndNegative, RotateButtonConfig, StickConfig,
 };
 use crate::params::Params;
 use crate::rotation::RotationCounter;
@@ -52,6 +56,8 @@ pub struct DebugState {
     pub last_key: KeyboardValue,
     /// ジャイロ回転ボタンを押している間の状態
     pub gyro_rotation: Option<RotationDebug>,
+    /// ジェスチャーボタンを押している間の状態
+    pub gesture: Option<GestureDebug>,
     /// スティック回転の状態
     pub stick_rotation: Option<StickRotationDebug>,
 }
@@ -63,6 +69,14 @@ pub struct RotationDebug {
     /// 軸ごとの、越えた分割点の数
     pub count: [i32; 3],
     pub locked_axis: Option<u8>,
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct GestureDebug {
+    /// ボタンを押してからの軸ごとの回転量 [度]。軸が決まったら、そこで止まる
+    pub angle_deg: [f32; 3],
+    /// 決まった軸（0 = x、1 = y、2 = z）
+    pub axis: Option<u8>,
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
@@ -79,6 +93,8 @@ enum State {
     None,
     /// ジャイロ回転ボタンを押している間
     RotateMotion { locked_axis: Option<usize>, rotation: [RotationCounter; 3] },
+    /// ジェスチャーボタンを押している間。`axis` は決まった軸
+    Gesture { angle_deg: [f32; 3], axis: Option<usize> },
     /// スティック回転
     StickRotation { rotation: RotationCounter, last_angle: f32, is_in_center_area: bool },
 }
@@ -147,6 +163,13 @@ fn dominant_axis(rotation: &[RotationCounter; 3]) -> Option<usize> {
     if max < 1.0 { None } else { abs.iter().position(|&a| a == max) }
 }
 
+/// 最も大きく回した軸（`threshold` 未満なら None）
+fn gesture_axis(angle_deg: &[f32; 3], threshold: f32) -> Option<usize> {
+    let abs = angle_deg.map(libm::fabsf);
+    let max = abs[0].max(abs[1]).max(abs[2]);
+    if max < threshold { None } else { abs.iter().position(|&a| a == max) }
+}
+
 impl Controller {
     pub const fn new() -> Self {
         Self::with_params(Params::DEFAULT)
@@ -183,6 +206,9 @@ impl Controller {
                     count: rotation.map(|r| r.count()),
                     locked_axis: locked_axis.map(|a| a as u8),
                 });
+            }
+            State::Gesture { angle_deg, axis } => {
+                s.gesture = Some(GestureDebug { angle_deg, axis: axis.map(|a| a as u8) });
             }
             State::StickRotation { rotation, last_angle, is_in_center_area } => {
                 s.stick_rotation = Some(StickRotationDebug {
@@ -239,10 +265,12 @@ impl Controller {
                 }
                 return;
             }
-            ButtonConfig::Gesture(_) => {
-                // TODO: 未実装
+            ButtonConfig::Gesture(gesture) => {
                 if changed {
-                    self.state = State::None;
+                    // 今回の測定値は押す前の動きなので、次の周期から足し始める
+                    self.state = State::Gesture { angle_deg: [0.0; 3], axis: None };
+                } else {
+                    self.process_gesture(&gesture, motion, keys);
                 }
                 return;
             }
@@ -371,6 +399,31 @@ impl Controller {
             true
         } else {
             false
+        }
+    }
+
+    fn process_gesture(&mut self, config: &GestureButtonConfig, motion: &[MotionSample], keys: &mut KeyQueue) {
+        // Rust メモ: `let … else` は、パターンに合わなければ else 側（ここでは return）に進む。
+        // `axis @ None` は「None のときだけ合い、その場所を axis という名前で書き換えられるようにする」
+        let State::Gesture { angle_deg, axis: axis @ None } = &mut self.state else {
+            return;
+        };
+
+        for sample in motion {
+            for (angle, gyro) in angle_deg.iter_mut().zip(sample.gyro) {
+                *angle += gyro * self.params.gyro_dps_per_unit * sample.time_span_s;
+            }
+        }
+        let Some(decided) = gesture_axis(angle_deg, self.params.gesture_threshold_deg) else {
+            return;
+        };
+        *axis = Some(decided);
+
+        let rotate = &config.rotate[decided];
+        let key = if angle_deg[decided] < 0.0 { rotate.negative } else { rotate.positive };
+        if !key.is_released() {
+            self.last_key = key;
+            push(keys, key);
         }
     }
 
@@ -688,11 +741,73 @@ mod tests {
         assert_eq!(h.tick_with(&[sample(0.0, 0.5)]), [kv(0x01, 0x1d), R]);
     }
 
-    #[test]
-    fn gesture_button_sends_nothing() {
+    /// COMBO の R + 上3 = ジェスチャー。x 正 = A、z 負 = Alt+B、ほかの向きは設定なし
+    const BTN_GESTURE: u32 = (1 << 0) | (1 << 7);
+
+    /// 1 周期で x, y, z 軸をこの角度 [度] だけ回す
+    fn turn(deg: [f32; 3]) -> [MotionSample; 1] {
+        [MotionSample { time_span_s: 1.0 / 60.0, gyro: deg.map(|d| d * 60.0 / 300.0) }]
+    }
+
+    /// ジェスチャーボタンを押したところまで進める
+    fn gesture_pressed() -> Harness {
         let mut h = Harness::new(COMBO);
-        h.inputs.buttons = (1 << 0) | (1 << 7); // R + 上3
-        assert_eq!(h.tick_with(&[MotionSample { time_span_s: 1.0, gyro: [5.0; 3] }]), []);
+        h.inputs.buttons = BTN_GESTURE;
+        assert_eq!(h.tick(), []);
+        h
+    }
+
+    #[test]
+    fn gesture_presses_key_until_button_is_released() {
+        let mut h = gesture_pressed();
+        assert_eq!(h.tick_with(&turn([10.0, 0.0, 0.0])), []);
+        assert_eq!(h.tick_with(&turn([7.0, 0.0, 0.0])), [], "17 度ではまだ決まらない");
+        assert_eq!(h.tick_with(&turn([2.0, 0.0, 0.0])), [kv(0, 0x04)]);
+        assert_eq!(h.tick_with(&turn([30.0, 0.0, 0.0])), [], "1 回だけ送る");
+        assert_eq!(h.tick_with(&turn([0.0, 0.0, -90.0])), [], "決まったあとは、ほかの軸に変わらない");
+        h.inputs.buttons = 0;
+        assert_eq!(h.tick(), [R]);
+        assert_eq!(h.tick(), []);
+    }
+
+    #[test]
+    fn gesture_negative_direction_and_largest_axis() {
+        let mut h = gesture_pressed();
+        assert_eq!(h.tick_with(&turn([19.0, 0.0, -25.0])), [kv(0x04, 0x05)]);
+    }
+
+    #[test]
+    fn gesture_is_measured_from_the_button_press() {
+        let mut h = Harness::new(COMBO);
+        h.inputs.buttons = BTN_GESTURE;
+        assert_eq!(h.tick_with(&turn([90.0, 0.0, 0.0])), [], "押した瞬間の測定値は使わない");
+        assert_eq!(h.tick_with(&turn([17.0, 0.0, 0.0])), []);
+        // 戻した分は差し引く
+        assert_eq!(h.tick_with(&turn([-10.0, 0.0, 0.0])), []);
+        assert_eq!(h.tick_with(&turn([10.0, 0.0, 0.0])), []);
+        assert_eq!(h.tick_with(&turn([2.0, 0.0, 0.0])), [kv(0, 0x04)]);
+    }
+
+    #[test]
+    fn gesture_without_key_sends_nothing_until_pressed_again() {
+        let mut h = gesture_pressed();
+        assert_eq!(h.tick_with(&turn([0.0, 30.0, 0.0])), [], "y 軸は設定なし");
+        assert_eq!(h.tick_with(&turn([60.0, 0.0, 0.0])), [], "もう決まっているので x にはならない");
+        h.inputs.buttons = 1 << 0;
+        assert_eq!(h.tick(), []);
+        h.inputs.buttons = BTN_GESTURE;
+        assert_eq!(h.tick(), []);
+        assert_eq!(h.tick_with(&turn([20.0, 0.0, 0.0])), [kv(0, 0x04)], "押し直すと、また最初から");
+    }
+
+    #[test]
+    fn gesture_without_gyro_sends_nothing() {
+        let mut h = gesture_pressed();
+        for _ in 0..100 {
+            assert_eq!(h.tick(), []);
+        }
+        h.inputs.buttons = 0;
+        assert_eq!(h.tick(), []);
     }
 
     #[test]
