@@ -162,16 +162,39 @@ probe-rs download --chip nRF52840_xxAA --binary-format hex vendor/s140_nrf52_7.3
 以下は nRF 版の例。RP2040 版も、UF2 のファイル名と起動時のログには同じ規則でバージョンが入る（BLE はないので Firmware Revision はない）。
 
 - UF2 のファイル名、起動時のログ（`boot: fw-xiao-nrf v0.0.9`）、BLE の Firmware Revision に入る
-- 番号だけの `0.0.9` を名乗るのは、main の CI ビルドだけ。ほかのビルドは次のように見分けられる
+- 番号だけの `0.0.9` を名乗るのは、main の CI ビルドと、リリース用のタグからのビルドだけ。ほかのビルドは次のように見分けられる
 
   | ビルド | UF2 のファイル名 | ログと Firmware Revision |
   |---|---|---|
-  | main の CI | `fw-xiao-nrf-v0.0.9.uf2` | `0.0.9` |
+  | main の CI、リリース | `fw-xiao-nrf-v0.0.9.uf2` | `0.0.9` |
   | ほかのブランチの CI | `fw-xiao-nrf-v0.0.9-<ブランチ名>-<ハッシュ>.uf2` | `0.0.9-dev+<ハッシュ>` |
   | 手元 | 自分で付ける | `0.0.9-dev` |
 
 - 上げるタイミング: 当面は更新のたびにパッチバージョン（末尾）を 1 つ上げる
 - BLE の Device Information Service（Firmware Revision）でも公開しているので、nRF Connect や Web ページで書き込み済みのバージョンを確認できる
+
+## リリース（利用者への配布）
+
+利用者には GitHub Releases で配布する。タグを push すると、テストとビルドのあとに**下書き**のリリースができる。
+
+1. リリースするファームウェアのバージョンを上げて main にマージする
+2. main のコミットにタグを付けて push する
+
+   | ファームウェア | タグ | 添付されるもの |
+   |---|---|---|
+   | XIAO RP2040 | `rp2040-v<バージョン>` | 通常版と tilt50 の zip |
+   | XIAO nRF52840 | `nrf-v<バージョン>` | zip 1 つ |
+
+   ```sh
+   git switch main && git pull
+   git tag rp2040-v1.0.0
+   git push origin rp2040-v1.0.0
+   ```
+
+3. GitHub の Releases に下書きができるので、説明を直して「Publish release」を押す。押すまで利用者には見えない
+
+タグの番号が `Cargo.toml` のバージョンと違うときや、main に入っていないコミットに付けたときは、リリースを作らずに失敗する。
+説明文のひな形は `.github/release-notes/` にある。
 
 ## LED の点滅パターン
 
@@ -271,7 +294,7 @@ LED: C++ 版と同じく、本体の RGB LED は起動時に消してそのま�
 
 依存ライブラリのライセンスは、配布物に著作権表示とライセンス文を添えることを求めている。
 CI の Artifacts には、次の 3 つを入れた `licenses/` フォルダが付く。**配布するときは UF2 だけを渡さず、このフォルダも一緒に渡す**
-（GitHub Releases なら、Artifacts の zip をそのまま添付すればよい）。
+（GitHub Releases に添付される zip には最初から入っている）。
 
 | ファイル | 内容 |
 |---|---|

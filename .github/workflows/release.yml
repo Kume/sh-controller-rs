@@ -1,0 +1,95 @@
+name: Release
+
+# rp2040-v1.0.0 や nrf-v1.0.0 のようなタグを push すると、下書きのリリースを作る。
+# 公開は、内容を確認した人が GitHub の画面で行う。手順は README の「リリース」
+on:
+  push:
+    tags: ["rp2040-v*", "nrf-v*"]
+
+permissions:
+  contents: read
+
+jobs:
+  # 時間のかかるビルドの前に、タグの付け間違いを見つける
+  check:
+    runs-on: ubuntu-latest
+    outputs:
+      board: ${{ steps.check.outputs.board }}
+      version: ${{ steps.check.outputs.version }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0 # main に入っているかを調べるため、履歴をすべて取る
+      - id: check
+        run: |
+          board=${GITHUB_REF_NAME%%-v*}
+          version=${GITHUB_REF_NAME#*-v}
+          actual=$(cargo metadata --no-deps --format-version 1 \
+            | jq -r --arg name "fw-xiao-$board" '.packages[] | select(.name == $name) | .version')
+          if [ "$version" != "$actual" ]; then
+            echo "::error::タグは $version ですが、fw-xiao-$board のバージョンは $actual です"
+            exit 1
+          fi
+          if ! git merge-base --is-ancestor "$GITHUB_SHA" origin/main; then
+            echo "::error::タグの付いたコミットが main に入っていません"
+            exit 1
+          fi
+          echo "board=$board" >> "$GITHUB_OUTPUT"
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+
+  # 普段の CI と同じテストとビルド
+  build:
+    needs: check
+    uses: ./.github/workflows/ci.yml
+
+  draft:
+    needs: [check, build]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write # リリースの作成
+      actions: read # 成果物のダウンロード
+    env:
+      GH_TOKEN: ${{ github.token }}
+      BOARD: ${{ needs.check.outputs.board }}
+      VERSION: ${{ needs.check.outputs.version }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0 # 前回のリリースのタグを探すため
+      # 成果物（UF2 と licenses/）を、1 つずつ zip にし直す
+      - name: Package
+        run: |
+          names=("fw-xiao-$BOARD-v$VERSION")
+          if [ "$BOARD" = rp2040 ]; then
+            names+=("fw-xiao-rp2040-tilt50-v$VERSION")
+          fi
+          mkdir dist
+          for name in "${names[@]}"; do
+            gh run download "$GITHUB_RUN_ID" --name "$name" --dir "work/$name"
+            test -f "work/$name/$name.uf2"
+            test -f "work/$name/licenses/THIRD-PARTY-LICENSES.txt"
+            (cd work && zip -r "../dist/$name.zip" "$name")
+          done
+      - name: Create draft release
+        run: |
+          # ジョブをやり直したとき: 下書きなら添付だけ差し替える。公開済みのものは変えない
+          if draft=$(gh release view "$GITHUB_REF_NAME" --json isDraft --jq .isDraft 2>/dev/null); then
+            if [ "$draft" != true ]; then
+              echo "::error::$GITHUB_REF_NAME は公開済みです"
+              exit 1
+            fi
+            gh release upload "$GITHUB_REF_NAME" dist/*.zip --clobber
+            exit 0
+          fi
+          # 変更点の一覧は、同じファームウェアの前回のリリースから。初回は一覧を付けない
+          previous=$(git tag --list "$BOARD-v*" --sort=-version:refname --merged HEAD | grep -vxF "$GITHUB_REF_NAME" | head -n 1 || true)
+          changes=()
+          if [ -n "$previous" ]; then
+            changes=(--generate-notes --notes-start-tag "$previous")
+          fi
+          case "$BOARD" in
+            rp2040) title="XIAO RP2040" ;;
+            nrf) title="XIAO nRF52840" ;;
+          esac
+          gh release create "$GITHUB_REF_NAME" dist/*.zip --draft --verify-tag \
+            --title "$title v$VERSION" --notes-file ".github/release-notes/$BOARD.md" "${changes[@]}"
