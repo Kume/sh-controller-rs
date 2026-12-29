@@ -1,6 +1,7 @@
 //! 処理ロジックの調整用パラメータ。
 //!
-//! ファームウェアは常に [`Params::DEFAULT`]（C++ 版と同じ値）を使う。
+//! ファームウェアは [`Params::DEFAULT`]（C++ 版と同じ値）を使う。スティックの値が小さい個体用のビルド（RP2040 版の
+//! `tilt50` フィーチャー）だけは [`Params::TILT50`] を使う。
 //! 再生ツール（`sim` / `sim-wasm`）では値を変えて、ロジックを作り直さずに影響を試せる。
 
 use crate::rotation::DEFAULT_HYSTERESIS;
@@ -18,6 +19,12 @@ pub struct Params {
 impl Params {
     pub const DEFAULT: Self =
         Self { stick_center_threshold: 0.6, rotation_hysteresis: DEFAULT_HYSTERESIS, gyro_dps_per_unit: 300.0 };
+
+    /// スティックの値が小さい個体用。全倒しの 50% を超えたら倒したとみなす（既定は約 77%）。
+    /// 4 方向 / 8 方向 / 回転のどれにも効く
+    ///
+    /// Rust メモ: `..Self::DEFAULT` は「残りの項目は DEFAULT と同じ」（TypeScript の `{...DEFAULT, x: 1}` に近い）。
+    pub const TILT50: Self = Self { stick_center_threshold: 0.5 * 0.5, ..Self::DEFAULT };
 }
 
 impl Default for Params {

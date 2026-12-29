@@ -1,14 +1,24 @@
 //! 入力（ボタン・スティック・ジャイロ）と設定から、送るキーを決める。
 //!
-//! C++ 版（sh-controller-xiao の `SHController.cpp`）からの移植。動作は同じにしている。
+//! C++ 版（sh-controller-xiao の `SHController.cpp`）からの移植。動作は、下の「組み合わせボタンを離したとき」以外は同じ。
 //!
 //! - 押すたびに 1 つのキーレポート（修飾キー + キー 1 つ）を送る。離したときは `RELEASED` を送る
 //! - 通常ボタンは番号の小さいものが優先。押されているボタンに設定があればスティックは見ない
 //! - ジェスチャーは C++ 版でも未実装のため、何も送らない
+//!
+//! 組み合わせボタンを離したとき（C++ 版と違う点）:
+//!
+//! C++ 版は、組み合わせボタンを先に離すと、押したままの通常ボタンを新しい組み合わせで押し直したものとして扱い、
+//! 単独側のキーを送っていた（例: Z + R = Ctrl+A、R = a のとき、Z を先に離すと a も入力される）。
+//! ここでは、その時点で押されていたボタンと、倒されていたスティック（方向キーの設定）を「保留」にし、
+//! 一度離すまで何も送らない。組み合わせボタンを押したときは保留を解き、C++ 版と同じく新しい組み合わせで解釈し直す。
+//! スティックの回転は、離した瞬間にはキーが出ない（基準を取り直すだけ）ので保留しない。
 
 use heapless::Deque;
 
-use crate::config::{ButtonConfig, Config, KeyboardValue, PositiveAndNegative, RotateButtonConfig, StickConfig};
+use crate::config::{
+    ButtonConfig, Config, KeyboardValue, MAX_BUTTONS, MAX_STICKS, PositiveAndNegative, RotateButtonConfig, StickConfig,
+};
 use crate::params::Params;
 use crate::rotation::RotationCounter;
 
@@ -88,7 +98,18 @@ pub struct Controller {
     last_combination: u8,
     /// 押されている通常ボタンの位置 + 1（0 = なし）
     last_button: u8,
+    /// 前回押されていた通常ボタン（bit i = `Config::standard_buttons()` の i 番目）
+    last_pressed: u16,
+    /// 前回倒されていたスティック（bit i = スティック i）
+    last_tilted: u8,
+    /// 保留中の通常ボタン。離すまで無視する（ビットの意味は `last_pressed` と同じ）
+    held_buttons: u16,
+    /// 保留中のスティック。中央に戻すまで方向キーを送らない
+    held_sticks: u8,
 }
+
+// 上のビットの並びに全部のボタン・スティックが収まることを、コンパイル時に確かめる
+const _: () = assert!(MAX_BUTTONS <= u16::BITS as usize && MAX_STICKS <= u8::BITS as usize);
 
 impl Default for Controller {
     fn default() -> Self {
@@ -135,7 +156,17 @@ impl Controller {
 
     /// パラメータを変えて作る（再生ツールでの検討用。ファームウェアは [`Self::new`] を使う）
     pub const fn with_params(params: Params) -> Self {
-        Self { params, state: State::None, last_key: KeyboardValue::RELEASED, last_combination: 0, last_button: 0 }
+        Self {
+            params,
+            state: State::None,
+            last_key: KeyboardValue::RELEASED,
+            last_combination: 0,
+            last_button: 0,
+            last_pressed: 0,
+            last_tilted: 0,
+            held_buttons: 0,
+            held_sticks: 0,
+        }
     }
 
     /// 内部状態の写し。再生ツールが途中経過を記録するために使う（ファームウェアからは呼ばない）
@@ -179,11 +210,14 @@ impl Controller {
             return;
         };
 
-        // 押されている通常ボタンのうち、設定のある最初のもの
+        self.update_held(config, inputs, combination);
+
+        // 押されている通常ボタン（保留中のものを除く）のうち、設定のある最初のもの
         let mut button = ButtonConfig::Empty;
         let mut button_number = 0;
         for (index, &number) in config.standard_buttons().iter().enumerate() {
-            if inputs.button(number) && combination_config.buttons[index] != ButtonConfig::Empty {
+            let held = self.held_buttons & (1 << index) != 0;
+            if inputs.button(number) && !held && combination_config.buttons[index] != ButtonConfig::Empty {
                 button = combination_config.buttons[index];
                 button_number = index as u8 + 1;
                 break;
@@ -230,7 +264,7 @@ impl Controller {
             }
 
             let (x, y) = inputs.stick(index);
-            if x * x + y * y <= self.params.stick_center_threshold {
+            if !self.is_tilted((x, y)) {
                 match stick {
                     StickConfig::Rotate { .. } => self.state = State::stick_rotation(0.0, true),
                     _ => {
@@ -240,6 +274,10 @@ impl Controller {
                         }
                     }
                 }
+                continue;
+            }
+
+            if self.held_sticks & (1 << index) != 0 && !matches!(stick, StickConfig::Rotate { .. }) {
                 continue;
             }
 
@@ -286,6 +324,43 @@ impl Controller {
                 StickConfig::Empty => {}
             }
         }
+    }
+
+    fn is_tilted(&self, (x, y): (f32, f32)) -> bool {
+        x * x + y * y > self.params.stick_center_threshold
+    }
+
+    /// 保留中のボタンとスティックを更新する（このファイルの先頭の「組み合わせボタンを離したとき」）
+    fn update_held(&mut self, config: &Config, inputs: &impl Inputs, combination: u8) {
+        let mut pressed = 0u16;
+        for (index, &number) in config.standard_buttons().iter().enumerate() {
+            if inputs.button(number) {
+                pressed |= 1 << index;
+            }
+        }
+        let mut tilted = 0u8;
+        for index in 0..config.stick_count() {
+            if self.is_tilted(inputs.stick(index)) {
+                tilted |= 1 << index;
+            }
+        }
+
+        // Rust メモ: 整数の `!` は全ビットの反転（C++ / C# の `~`）
+        let released = self.last_combination & !combination;
+        if released != 0 {
+            // 前から押されていたものだけを保留する。同時に新しく押されたボタンは普通に扱う
+            self.held_buttons |= self.last_pressed;
+            self.held_sticks |= self.last_tilted;
+        } else if combination != self.last_combination {
+            self.held_buttons = 0;
+            self.held_sticks = 0;
+        }
+        // 離したものは保留を解く
+        self.held_buttons &= pressed;
+        self.held_sticks &= tilted;
+
+        self.last_pressed = pressed;
+        self.last_tilted = tilted;
     }
 
     /// 角度に対応する方向のキーを押す。押したら true
@@ -463,6 +538,108 @@ mod tests {
         assert_eq!(h.tick(), [R, kv(0, 4)]);
         h.stick_to(0.625);
         assert_eq!(h.tick(), [kv(0x02, 6)]);
+    }
+
+    /// 左手用。組み合わせボタン Z（ボタン 2）
+    /// - なし: R = a, L = b, スティック = 4 方向（1, 2, 3, 4）
+    /// - Z: R = Ctrl+a, スティック = 4 方向（5, 6, 7, 8）
+    const HOLD: &[u8] = &[
+        1, 0, 4, 0, 2, 255, 255, //
+        3, 0x01, 0x04, 0x01, 0x05, 0x60, 0x02, 0, 0, 0x1e, 0x1f, 0x20, 0x21, //
+        3, 0x11, 0x04, 0x70, 0x02, 0, 0, 0x22, 0x23, 0x24, 0x25,
+    ];
+    const BTN_R: u32 = 1 << 0;
+    const BTN_L: u32 = 1 << 1;
+    const BTN_Z: u32 = 1 << 2;
+
+    #[test]
+    fn releasing_combination_first_does_not_send_the_single_key() {
+        let mut h = Harness::new(HOLD);
+        h.inputs.buttons = BTN_Z;
+        assert_eq!(h.tick(), []);
+        h.inputs.buttons = BTN_Z | BTN_R;
+        assert_eq!(h.tick(), [kv(0x01, 0x04)]);
+        h.inputs.buttons = BTN_R;
+        assert_eq!(h.tick(), [R], "Z を先に離しても a は出ない");
+        assert_eq!(h.tick(), []);
+        // 保留中でも、ほかのボタンは使える
+        h.inputs.buttons = BTN_R | BTN_L;
+        assert_eq!(h.tick(), [kv(0, 0x05)]);
+        h.inputs.buttons = BTN_R;
+        assert_eq!(h.tick(), [R]);
+        h.inputs.buttons = 0;
+        assert_eq!(h.tick(), []);
+        // 一度離せば元どおり
+        h.inputs.buttons = BTN_R;
+        assert_eq!(h.tick(), [kv(0, 0x04)]);
+    }
+
+    #[test]
+    fn unassigned_button_is_also_held_after_combination_release() {
+        let mut h = Harness::new(HOLD);
+        h.inputs.buttons = BTN_Z | BTN_L; // Z + L は未設定
+        assert_eq!(h.tick(), []);
+        h.inputs.buttons = BTN_L;
+        assert_eq!(h.tick(), []);
+    }
+
+    #[test]
+    fn pressing_combination_reinterprets_held_button() {
+        let mut h = Harness::new(HOLD);
+        h.inputs.buttons = BTN_R;
+        assert_eq!(h.tick(), [kv(0, 0x04)]);
+        h.inputs.buttons = BTN_R | BTN_Z;
+        assert_eq!(h.tick(), [R, kv(0x01, 0x04)], "押す側は C++ 版と同じ");
+        h.inputs.buttons = BTN_R;
+        assert_eq!(h.tick(), [R]);
+        h.inputs.buttons = BTN_R | BTN_Z;
+        assert_eq!(h.tick(), [kv(0x01, 0x04)], "押し直すと保留が解ける");
+    }
+
+    #[test]
+    fn button_pressed_at_the_moment_of_combination_release_works() {
+        let mut h = Harness::new(HOLD);
+        h.inputs.buttons = BTN_Z;
+        h.tick();
+        h.inputs.buttons = BTN_R;
+        assert_eq!(h.tick(), [kv(0, 0x04)]);
+    }
+
+    #[test]
+    fn direction_stick_is_held_after_combination_release() {
+        let mut h = Harness::new(HOLD);
+        h.inputs.buttons = BTN_Z;
+        h.stick_to(0.0);
+        assert_eq!(h.tick(), [kv(0, 0x22)]);
+        h.inputs.buttons = 0;
+        assert_eq!(h.tick(), [R]);
+        h.stick_to(0.25);
+        assert_eq!(h.tick(), [], "中央に戻すまで、別の方向に倒しても出ない");
+        h.inputs.stick = (0.0, 0.0);
+        assert_eq!(h.tick(), []);
+        h.stick_to(0.25);
+        assert_eq!(h.tick(), [kv(0, 0x1f)]);
+    }
+
+    /// スティックの値が小さい個体用のパラメータは、方向キーと回転の両方に効く
+    #[test]
+    fn tilt50_accepts_shallow_tilt() {
+        const TILT: f32 = 0.6; // 50% と約 77% の間
+        for (params, works) in [(Params::DEFAULT, false), (Params::TILT50, true)] {
+            let shallow = |h: &mut Harness, angle: f32| {
+                h.stick_to(angle);
+                h.inputs.stick = (h.inputs.stick.0 * TILT, h.inputs.stick.1 * TILT);
+                h.tick()
+            };
+            let mut h = Harness::new(HOLD);
+            h.controller = Controller::with_params(params);
+            assert_eq!(shallow(&mut h, 0.0), if works { vec![kv(0, 0x1e)] } else { vec![] });
+
+            let mut h = Harness::new(COMBO); // 回転 16 分割
+            h.controller = Controller::with_params(params);
+            assert_eq!(shallow(&mut h, 0.0), []);
+            assert_eq!(shallow(&mut h, 0.0625 * 1.5), if works { vec![kv(0, 0x2f), R] } else { vec![] });
+        }
     }
 
     #[test]
