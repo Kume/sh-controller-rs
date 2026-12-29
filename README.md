@@ -148,7 +148,16 @@ probe-rs download --chip nRF52840_xxAA --binary-format hex vendor/s140_nrf52_7.3
 
 ## バージョン
 
-バージョンはルートの `Cargo.toml` の `[workspace.package] version` で一元管理する（0.0.1 から開始）。
+バージョンはファームウェアごとに分けて管理する。
+
+| ファームウェア | バージョンを書く場所 |
+|---|---|
+| XIAO nRF52840 | ルートの `Cargo.toml` の `[workspace.package] version`（`shared` / `sim` / `sim-wasm` もこの値） |
+| XIAO RP2040 | `fw-xiao-rp2040/Cargo.toml` の `version`（1.0.0 で nRF 版から分けた） |
+
+`shared` の変更は両方のファームウェアに入るので、両方をリリースするときは両方のバージョンを上げる。
+
+以下は nRF 版の例。RP2040 版も、UF2 のファイル名と起動時のログには同じ規則でバージョンが入る（BLE はないので Firmware Revision はない）。
 
 - UF2 のファイル名、起動時のログ（`boot: fw-xiao-nrf v0.0.9`）、BLE の Firmware Revision に入る
 - 番号だけの `0.0.9` を名乗るのは、main の CI ビルドだけ。ほかのビルドは次のように見分けられる
